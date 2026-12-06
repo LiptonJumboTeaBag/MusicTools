@@ -39,6 +39,7 @@ interface IntonationTrackerProps {
   onToggleWaitMode: () => void;
   onHearTarget: (concertMidi: number, detuneCents: number) => void;
   onNoteInTuneHold: (globalNoteIndex: number) => void;
+  onSelectTargetNote?: (globalNoteIndex: number) => void;
 }
 
 const WINDOW_MS = 6000;
@@ -61,6 +62,7 @@ export function IntonationTracker({
   onToggleWaitMode,
   onHearTarget,
   onNoteInTuneHold,
+  onSelectTargetNote,
 }: IntonationTrackerProps) {
   const [micActive, setMicActive] = useState(false);
   const [demoActive, setDemoActive] = useState(false);
@@ -113,7 +115,6 @@ export function IntonationTracker({
   useEffect(() => {
     holdStartRef.current = null;
     lastTriggeredNoteRef.current = null;
-    setHoldProgress(0);
   }, [targetNote.globalIndex]);
 
   const stopMic = useCallback(() => {
@@ -433,16 +434,24 @@ export function IntonationTracker({
   const currentSystem = TUNING_SYSTEMS[tuning.systemId];
   const instrument = INSTRUMENTS[instrumentId];
 
-  // Build unique scale degrees in the current bar for the interval tuning strip
+  // Build unique scale degrees in the current bar for the clickable interval tuning strip
   const uniqueBarIntervals = useMemo(() => {
     const seen = new Set<number>();
-    const list: Array<{ degree: string; name: string; semi: number; offset: number; ratio: string }> = [];
+    const list: Array<{
+      globalIndex: number;
+      degree: string;
+      name: string;
+      semi: number;
+      offset: number;
+      ratio: string;
+    }> = [];
     for (const n of activeBar.notes) {
       const mod = ((n.semitoneFromRoot % 12) + 12) % 12;
       if (seen.has(mod)) continue;
       seen.add(mod);
       const info = getTargetPitchInfo(n.concertMidi, n.semitoneFromRoot, tuning);
       list.push({
+        globalIndex: n.globalIndex,
         degree: n.degreeLabel,
         name: n.name,
         semi: mod,
@@ -673,12 +682,31 @@ export function IntonationTracker({
             12-TET equal reference
           </span>
         )}
-        <span className="legend-item" style={{ marginLeft: 'auto', fontFamily: 'var(--font-mono)' }}>
-          {uniqueBarIntervals.map((iv) => (
-            <span key={iv.semi} style={{ marginLeft: 8 }}>
-              {iv.degree}={iv.ratio}({formatSignedCents(iv.offset)})
-            </span>
-          ))}
+        <span className="controls-cluster" style={{ marginLeft: 'auto' }}>
+          {uniqueBarIntervals.map((iv) => {
+            const isSelected =
+              ((targetNote.semitoneFromRoot % 12) + 12) % 12 === iv.semi;
+            return (
+              <button
+                key={iv.semi}
+                type="button"
+                className="btn-step"
+                style={
+                  isSelected
+                    ? {
+                        borderColor: 'var(--tune-good)',
+                        background: 'var(--tune-good-soft)',
+                        color: 'var(--tune-good)',
+                      }
+                    : undefined
+                }
+                title={`Target ${iv.name} (${iv.degree}: ${iv.ratio}, ${formatSignedCents(iv.offset)} vs 12-TET)`}
+                onClick={() => onSelectTargetNote?.(iv.globalIndex)}
+              >
+                {iv.degree} {iv.ratio} ({formatSignedCents(iv.offset)})
+              </button>
+            );
+          })}
         </span>
       </div>
     </section>

@@ -22,6 +22,7 @@ import {
   type DrillNote,
   type KeyOrder,
 } from './music/drills';
+import { buildMidiFile, buildMusicXml, triggerFileDownload } from './music/exporters';
 import { INSTRUMENTS, type InstrumentId } from './music/transposition';
 import {
   getTargetPitchInfo,
@@ -349,6 +350,33 @@ export default function App() {
     return ['1', '2', '3', '4'];
   }, [activeBar, phase]);
 
+  const handleExportMidi = useCallback(
+    (includeBacking: boolean) => {
+      const bytes = buildMidiFile(bars, {
+        title: `${pattern.name} (${instrument.label})`,
+        bpm,
+        swingRatio,
+        instrumentId,
+        includeBacking,
+      });
+      const suffix = includeBacking ? 'band' : 'sax';
+      const filename = `${pattern.id}-${instrumentId}-${suffix}-${bpm}bpm.mid`;
+      triggerFileDownload(bytes.buffer as ArrayBuffer, 'audio/midi', filename);
+    },
+    [bars, pattern.id, pattern.name, instrument.label, bpm, swingRatio, instrumentId],
+  );
+
+  const handleExportMusicXml = useCallback(() => {
+    const xml = buildMusicXml(bars, {
+      title: `${pattern.name} (${instrument.label})`,
+      bpm,
+      instrumentId,
+      includeDegrees: showDegrees,
+    });
+    const filename = `${pattern.id}-${instrumentId}-${keyOrder}.musicxml`;
+    triggerFileDownload(xml, 'application/vnd.recordare.musicxml+xml', filename);
+  }, [bars, pattern.id, pattern.name, instrument.label, bpm, instrumentId, showDegrees, keyOrder]);
+
   return (
     <main className="sheet">
       <header className="sheet-header">
@@ -374,6 +402,49 @@ export default function App() {
           >
             <span className="dot" />
             Intonation Graph
+          </button>
+
+          <button
+            type="button"
+            id="export-midi-band-btn"
+            className="btn-secondary"
+            title="Download multi-track MIDI (Sax + Bass + Rhodes + Drums)"
+            onClick={() => handleExportMidi(true)}
+          >
+            <svg viewBox="0 0 16 16" aria-hidden="true">
+              <path d="M8 2.5v8m0 0l-3-3m3 3l3-3M2.5 13h11" />
+            </svg>
+            MIDI (Band)
+          </button>
+
+          <button
+            type="button"
+            id="export-midi-sax-btn"
+            className="btn-secondary"
+            title="Download lead saxophone MIDI track only"
+            onClick={() => handleExportMidi(false)}
+          >
+            MIDI (Sax)
+          </button>
+
+          <button
+            type="button"
+            id="export-xml-btn"
+            className="btn-secondary"
+            title="Download MusicXML 4.0 score for MuseScore, Dorico, or Sibelius"
+            onClick={handleExportMusicXml}
+          >
+            MusicXML
+          </button>
+
+          <button
+            type="button"
+            id="print-sheet-btn"
+            className="btn-secondary"
+            title="Print or save score-only PDF"
+            onClick={() => window.print()}
+          >
+            Print / PDF
           </button>
         </div>
       </header>
@@ -481,6 +552,10 @@ export default function App() {
           onToggleWaitMode={handleToggleWaitMode}
           onHearTarget={handleHearTarget}
           onNoteInTuneHold={handleNoteInTuneHold}
+          onSelectTargetNote={(idx) => {
+            setWaitNoteIndex(idx);
+            if (!isPlaying) setActiveNoteIndex(idx);
+          }}
         />
       )}
 

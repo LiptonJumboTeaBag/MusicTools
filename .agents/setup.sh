@@ -73,3 +73,12 @@ fi
 if ! command -v tsc >/dev/null 2>&1 || ! command -v tsx >/dev/null 2>&1; then
   npm install -g --no-audit --no-fund typescript tsx
 fi
+
+# 5. Install repository npm dependencies if package.json exists (idempotent)
+if [ -f "package.json" ]; then
+  if [ -f "package-lock.json" ]; then
+    npm ci --no-audit --no-fund
+  else
+    npm install --no-audit --no-fund
+  fi
+fi

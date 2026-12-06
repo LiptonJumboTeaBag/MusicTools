@@ -1,32 +1,20 @@
-# React + TypeScript + Vite
+# MusicTools — Sax & Jazz Practice Studio
 
-This template provides a minimal setup to get React working in Vite with HMR and some Oxlint rules.
+Interactive saxophone & jazz practice web app built with Vite, React, TypeScript, `abcjs`, and `smplr` Web Audio.
 
-Currently, two official plugins are available:
+## Features
 
-- [@vitejs/plugin-react](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react) uses [Oxc](https://oxc.rs)
-- [@vitejs/plugin-react-swc](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react-swc) uses [SWC](https://swc.rs/)
+- **12-Key Drill Generator**: Patterns (`Minor 1-♭3-4-5`, `Minor Digital 1-2-♭3-5`, `Minor 7th`, `Major Digital 1-2-3-5`, `Dominant 7th`, `Dorian 8ths`), Direction (`Up`, `Down`, `Up & Down`), Key Cycles (`Chromatic ↑/↓`, `Circle of 4ths`, `Circle of 5ths`, `Whole Steps`, `Minor 3rds`, `Random`), Swing slider (`50%–67%`), and **Auto-Tempo Speed Builder**.
+- **Horn Transposition & Upgraded Jazz Audio Engine**: Separates written horn notation from sounding concert pitch (`B♭ Tenor`, `E♭ Alto`, `B♭ Soprano`, `E♭ Baritone`, `Concert C`), paired with smooth voice-led walking upright bass, rootless Bill Evans Rhodes comping, brushed swing ride + 2/4 hi-hat chick, stereo room reverb, 4-channel Mixer (Play-Along / Minus-One), Call & Response mode, clean note cancellation, and instant Web Audio fallback synth.
+- **Real-Time Intonation Tracker & Pitch Graph**: Live scrolling canvas pitch graph powered by YIN pitch detection, supporting **12-TET**, **Just Intonation (5-Limit Pure)**, **Just Intonation (7-Limit Jazz/Blues)**, **Pythagorean**, and **Quarter-Comma Meantone**, with dual active-tuning + 12-TET reference lines, configurable `A4` pitch (`415–444 Hz`), **Demo Horn** simulator, and **Wait Mode**.
+- **Export & Print**: Multi-track Format 1 MIDI (Full Band or Sax-only), MusicXML 4.0 (with `<transpose>` metadata for MuseScore / Dorico / Sibelius), and `@media print` score-only PDF output.
 
-## React Compiler
+## Development
 
-The React Compiler is not enabled on this template because of its impact on dev & build performances. To add it, see [this documentation](https://react.dev/learn/react-compiler/installation).
-
-## Expanding the Oxlint configuration
-
-If you are developing a production application, we recommend enabling type-aware lint rules by installing `tsrs` and editing `.oxlintrc.json`:
-
-```json
-{
-  "$schema": "./node_modules/oxlint/configuration_schema.json",
-  "plugins": ["react", "typescript", "oxc"],
-  "options": {
-    "typeAware": true
-  },
-  "rules": {
-    "react/rules-of-hooks": "error",
-    "react/only-export-components": ["warn", { "allowConstantExport": true }]
-  }
-}
+```bash
+npm install
+npm run dev      # Start local dev server
+npm test         # Run Vitest unit tests
+npm run lint     # Run oxlint
+npm run build    # Type-check and build production bundle
 ```
-
-See the [Oxlint rules documentation](https://oxc.rs/docs/guide/usage/linter/rules) for the full list of rules and categories.
