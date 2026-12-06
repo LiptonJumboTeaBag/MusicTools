@@ -7,6 +7,7 @@ import {
   type PlaybackVisualEvent,
 } from './audio/jazzEngine';
 import { DrillControls, type SpeedBuilderConfig } from './components/DrillControls';
+import { IntonationTracker } from './components/IntonationTracker';
 import { KeyGrid } from './components/KeyGrid';
 import { MixerPanel } from './components/MixerPanel';
 import { ScoreSheet } from './components/ScoreSheet';
@@ -16,10 +17,17 @@ import {
   generateDrillBars,
   getPatternById,
   KEY_ORDER_LABELS,
+  type DrillBar,
   type DrillDirection,
+  type DrillNote,
   type KeyOrder,
 } from './music/drills';
 import { INSTRUMENTS, type InstrumentId } from './music/transposition';
+import {
+  getTargetPitchInfo,
+  globalA4DetuneCents,
+  type TuningConfig,
+} from './music/tuning';
 
 export default function App() {
   // Drill generator configuration
@@ -42,7 +50,25 @@ export default function App() {
     passCount: 1,
   });
   const speedBuilderRef = useRef(speedBuilder);
-  speedBuilderRef.current = speedBuilder;
+  useEffect(() => {
+    speedBuilderRef.current = speedBuilder;
+  }, [speedBuilder]);
+
+  // Intonation & Tuning system
+  const [showTuner, setShowTuner] = useState<boolean>(true);
+  const [waitMode, setWaitMode] = useState<boolean>(false);
+  const [waitNoteIndex, setWaitNoteIndex] = useState<number>(0);
+  const [inTuneNoteIndices, setInTuneNoteIndices] = useState<Set<number>>(() => new Set());
+  const [tuning, setTuning] = useState<TuningConfig>({
+    systemId: 'just-5',
+    a4Hz: 440,
+    toleranceCents: 10,
+    applyToPlayback: true,
+  });
+  const tuningRef = useRef(tuning);
+  useEffect(() => {
+    tuningRef.current = tuning;
+  }, [tuning]);
 
   // Playback toggles
   const [isPlaying, setIsPlaying] = useState<boolean>(false);
@@ -83,6 +109,8 @@ export default function App() {
     [patternId, direction, keyOrder, instrumentId, randomSeed],
   );
 
+  const allNotes = useMemo(() => bars.flatMap((b) => b.notes), [bars]);
+
   const abc = useMemo(
     () =>
       generateAbcNotation(bars, {
@@ -95,6 +123,16 @@ export default function App() {
   );
 
   const engineRef = useRef<JazzAudioEngine | null>(null);
+
+  const getNoteDetuneCents = useCallback((_bar: DrillBar, note: DrillNote): number => {
+    const t = tuningRef.current;
+    if (!t.applyToPlayback) return globalA4DetuneCents(t.a4Hz);
+    return getTargetPitchInfo(note.concertMidi, note.semitoneFromRoot, t).detuneFromA440Cents;
+  }, []);
+
+  const getGlobalDetuneCents = useCallback((): number => {
+    return globalA4DetuneCents(tuningRef.current.a4Hz);
+  }, []);
 
   const handleVisualEvent = useCallback((ev: PlaybackVisualEvent) => {
     if (ev.type === 'stop') {
@@ -140,6 +178,8 @@ export default function App() {
         reverbOn,
         callAndResponse,
         useSynthOnly,
+        getNoteDetuneCents,
+        getGlobalDetuneCents,
       },
       handleVisualEvent,
       setAudioStatus,
@@ -150,7 +190,7 @@ export default function App() {
       engineRef.current = null;
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [handleVisualEvent]);
+  }, [handleVisualEvent, getNoteDetuneCents, getGlobalDetuneCents]);
 
   useEffect(() => {
     engineRef.current?.setBars(bars);
@@ -167,6 +207,8 @@ export default function App() {
       reverbOn,
       callAndResponse,
       useSynthOnly,
+      getNoteDetuneCents,
+      getGlobalDetuneCents,
     });
   }, [
     bpm,
@@ -179,6 +221,8 @@ export default function App() {
     reverbOn,
     callAndResponse,
     useSynthOnly,
+    getNoteDetuneCents,
+    getGlobalDetuneCents,
   ]);
 
   useEffect(() => {
@@ -192,6 +236,7 @@ export default function App() {
   const startPlayback = useCallback(async (startBar: number, withCountIn: boolean) => {
     const engine = engineRef.current;
     if (!engine) return;
+    setWaitMode(false);
     setIsBusy(true);
     setIsPlaying(true);
     try {
@@ -233,10 +278,55 @@ export default function App() {
     (barIdx: number) => {
       setSelectedBar(barIdx);
       engineRef.current?.setSelectedBar(barIdx);
-      void startPlayback(barIdx, false);
+      if (waitMode) {
+        const firstNoteOfBar = bars[barIdx]?.notes[0]?.globalIndex ?? 0;
+        setWaitNoteIndex(firstNoteOfBar);
+      } else {
+        void startPlayback(barIdx, false);
+      }
     },
-    [startPlayback],
+    [startPlayback, waitMode, bars],
   );
+
+  const handleToggleWaitMode = useCallback(() => {
+    setWaitMode((prev) => {
+      const next = !prev;
+      if (next) {
+        engineRef.current?.stop(true);
+        const startNote = bars[selectedBar]?.notes[0]?.globalIndex ?? 0;
+        setWaitNoteIndex(startNote);
+        setInTuneNoteIndices(new Set());
+      }
+      return next;
+    });
+  }, [bars, selectedBar]);
+
+  const handleNoteInTuneHold = useCallback(
+    (globalIdx: number) => {
+      setInTuneNoteIndices((prev) => {
+        const next = new Set(prev);
+        next.add(globalIdx);
+        return next;
+      });
+      setWaitNoteIndex((prev) => {
+        const nextIdx = prev + 1;
+        if (loopKey) {
+          const bar = bars[selectedBar];
+          if (bar) {
+            const first = bar.notes[0].globalIndex;
+            const last = bar.notes[bar.notes.length - 1].globalIndex;
+            if (nextIdx > last) return first;
+          }
+        }
+        return nextIdx < allNotes.length ? nextIdx : 0;
+      });
+    },
+    [allNotes.length, bars, loopKey, selectedBar],
+  );
+
+  const handleHearTarget = useCallback((concertMidi: number, detuneCents: number) => {
+    void engineRef.current?.previewNote(concertMidi, detuneCents);
+  }, []);
 
   const handleChangeSpeedBuilder = useCallback((next: SpeedBuilderConfig) => {
     setSpeedBuilder(next);
@@ -246,7 +336,11 @@ export default function App() {
     }
   }, []);
 
-  const activeBar = bars[activeBarIndex ?? selectedBar] ?? bars[0];
+  const displayedNoteIndex = waitMode ? waitNoteIndex : activeNoteIndex;
+  const targetNote: DrillNote =
+    allNotes[displayedNoteIndex ?? bars[selectedBar]?.notes[0]?.globalIndex ?? 0] ?? allNotes[0];
+  const activeBar = bars[targetNote?.barIndex ?? activeBarIndex ?? selectedBar] ?? bars[0];
+
   const beatLabels = useMemo(() => {
     if (phase === 'countin') return ['1', '2', '3', '4'];
     if (activeBar.notes.length === 4) {
@@ -269,6 +363,19 @@ export default function App() {
             )}
           </p>
         </div>
+
+        <div className="header-actions no-print">
+          <button
+            type="button"
+            id="toggle-tuner-btn"
+            className="toggle-chip is-green"
+            aria-pressed={showTuner}
+            onClick={() => setShowTuner((v) => !v)}
+          >
+            <span className="dot" />
+            Intonation Graph
+          </button>
+        </div>
       </header>
 
       <DrillControls
@@ -283,19 +390,26 @@ export default function App() {
         onChangePattern={(id) => {
           setPatternId(id);
           setSelectedBar(0);
+          setWaitNoteIndex(0);
+          setInTuneNoteIndices(new Set());
           if (isPlaying) stopPlayback();
         }}
         onChangeDirection={(dir) => {
           setDirection(dir);
+          setWaitNoteIndex(0);
+          setInTuneNoteIndices(new Set());
           if (isPlaying) stopPlayback();
         }}
         onChangeKeyOrder={(order) => {
           setKeyOrder(order);
           setSelectedBar(0);
+          setWaitNoteIndex(0);
+          setInTuneNoteIndices(new Set());
           if (isPlaying) stopPlayback();
         }}
         onReshuffle={() => {
           setRandomSeed((s) => s + 1);
+          setWaitNoteIndex(0);
           if (isPlaying) stopPlayback();
         }}
         onChangeSwing={setSwingRatio}
@@ -356,15 +470,30 @@ export default function App() {
 
       {showMixer && <MixerPanel mixer={mixer} onChangeMixer={setMixer} />}
 
+      {showTuner && targetNote && (
+        <IntonationTracker
+          activeBar={activeBar}
+          targetNote={targetNote}
+          instrumentId={instrumentId}
+          tuning={tuning}
+          waitMode={waitMode}
+          onChangeTuning={setTuning}
+          onToggleWaitMode={handleToggleWaitMode}
+          onHearTarget={handleHearTarget}
+          onNoteInTuneHold={handleNoteInTuneHold}
+        />
+      )}
+
       <ScoreSheet
         abc={abc}
-        activeNoteIndex={activeNoteIndex}
+        activeNoteIndex={displayedNoteIndex}
+        inTuneNoteIndices={waitMode ? inTuneNoteIndices : undefined}
         ariaLabel={`${pattern.name} notation in all 12 keys`}
       />
 
       <KeyGrid
         bars={bars}
-        activeBarIndex={activeBarIndex}
+        activeBarIndex={waitMode ? activeBar.barIndex : activeBarIndex}
         selectedBarIndex={selectedBar}
         loopKey={loopKey}
         showConcertChord={instrument.transpositionSemitones !== 0}
