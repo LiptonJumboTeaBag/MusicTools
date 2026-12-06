@@ -1,0 +1,1225 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Minor 1‑3‑4‑5 Drill</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,600&family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Mono:wght@500&display=swap">
+<style>
+/* Layout: a single printed-score sheet — staff on top, key reference grid below.
+   Deliberately one "paper" look in both themes so the notation stays print-true. */
+:root {
+  color-scheme: light;
+  box-sizing: border-box;
+  --paper: #fbfaf7;
+  --paper-elevated: #f4f1ea;
+  --ink: #1b1d22;
+  --muted: #5d6170;
+  --rule: #dcd9d1;
+  --accent: #8a3b2e;
+  --accent-soft: rgba(138, 59, 46, 0.10);
+  --accent-mid: rgba(138, 59, 46, 0.22);
+  --font-display: "Fraunces", Georgia, serif;
+  --font-body: "IBM Plex Sans", system-ui, sans-serif;
+  --font-mono: "IBM Plex Mono", ui-monospace, monospace;
+}
+*, *::before, *::after { box-sizing: inherit; }
+html { scroll-padding-top: env(safe-area-inset-top, 0px); }
+body {
+  margin: 0;
+  padding: 0;
+  padding-top: env(safe-area-inset-top, 0px);
+  padding-bottom: env(safe-area-inset-bottom, 0px);
+  background: var(--paper);
+  color: var(--ink);
+  font: 14px/1.5 var(--font-body);
+  -webkit-font-smoothing: antialiased;
+}
+img { max-width: 100%; }
+
+.sheet {
+  max-width: 900px;
+  margin: 0 auto;
+  padding-block: 32px 48px;
+  padding-left: max(16px, env(safe-area-inset-left, 0px));
+  padding-right: max(16px, env(safe-area-inset-right, 0px));
+  display: flex;
+  flex-direction: column;
+  gap: 22px;
+}
+
+header {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  border-bottom: 1px solid var(--rule);
+  padding-bottom: 16px;
+}
+h1 {
+  font-family: var(--font-display);
+  font-size: clamp(1.6rem, 4vw, 2.2rem);
+  margin: 0;
+  text-wrap: balance;
+  line-height: 1.15;
+}
+.meta {
+  color: var(--muted);
+  font-size: 0.95rem;
+  margin: 0;
+}
+.meta b {
+  color: var(--accent);
+  font-weight: 500;
+}
+
+/* Playback Control Bar — paper-matched, tactile, print-clean */
+.transport {
+  background: var(--paper-elevated);
+  border: 1px solid var(--rule);
+  border-radius: 8px;
+  padding: 14px 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.transport-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px 16px;
+}
+.transport-row--secondary {
+  border-top: 1px solid var(--rule);
+  padding-top: 10px;
+  justify-content: space-between;
+}
+
+/* Primary Play/Stop Button */
+.btn-play {
+  appearance: none;
+  border: 1px solid var(--accent);
+  background: var(--accent);
+  color: var(--paper);
+  font-family: var(--font-body);
+  font-size: 0.9rem;
+  font-weight: 500;
+  padding: 8px 16px;
+  border-radius: 6px;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 96px;
+  justify-content: center;
+  transition: background 0.15s ease, transform 0.08s ease;
+}
+.btn-play:hover { background: #732f24; }
+.btn-play:active { transform: translateY(1px); }
+.btn-play[aria-pressed="true"] {
+  background: var(--ink);
+  border-color: var(--ink);
+}
+.btn-play svg { width: 13px; height: 13px; fill: currentColor; flex-shrink: 0; }
+
+/* Tempo Controls */
+.tempo-group {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex: 1 1 240px;
+  min-width: 220px;
+}
+.tempo-label {
+  font-size: 0.72rem;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--muted);
+  font-weight: 500;
+}
+.btn-step {
+  appearance: none;
+  border: 1px solid var(--rule);
+  background: var(--paper);
+  color: var(--ink);
+  font-family: var(--font-mono);
+  font-size: 0.8rem;
+  padding: 5px 8px;
+  border-radius: 5px;
+  cursor: pointer;
+  transition: border-color 0.15s ease, background 0.15s ease;
+}
+.btn-step:hover { border-color: var(--muted); background: #fff; }
+.btn-step:active { transform: translateY(1px); }
+
+.tempo-slider {
+  flex: 1;
+  min-width: 90px;
+  accent-color: var(--accent);
+  cursor: pointer;
+  height: 4px;
+}
+.tempo-readout {
+  font-family: var(--font-mono);
+  font-size: 0.9rem;
+  font-weight: 500;
+  color: var(--ink);
+  min-width: 66px;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+/* Live Status & Beat Indicator */
+.status-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  padding: 5px 10px;
+  background: var(--paper);
+  border: 1px solid var(--rule);
+  border-radius: 6px;
+  font-family: var(--font-mono);
+  font-size: 0.82rem;
+  color: var(--muted);
+  margin-left: auto;
+}
+.status-chord {
+  font-family: var(--font-display);
+  font-size: 0.98rem;
+  color: var(--accent);
+  min-width: 34px;
+}
+.beat-dots {
+  display: inline-flex;
+  gap: 6px;
+  align-items: center;
+}
+.beat-dot {
+  padding: 1px 5px;
+  border-radius: 4px;
+  color: var(--muted);
+  transition: background 0.1s ease, color 0.1s ease;
+}
+.beat-dot.active {
+  background: var(--accent);
+  color: var(--paper);
+}
+.beat-dot.countin {
+  background: var(--ink);
+  color: var(--paper);
+}
+
+/* Mode Toggles & Tone Selector */
+.controls-cluster {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+.toggle-chip {
+  appearance: none;
+  border: 1px solid var(--rule);
+  background: var(--paper);
+  color: var(--muted);
+  font-family: var(--font-body);
+  font-size: 0.82rem;
+  font-weight: 500;
+  padding: 5px 10px;
+  border-radius: 5px;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  transition: all 0.15s ease;
+}
+.toggle-chip:hover { border-color: var(--muted); color: var(--ink); }
+.toggle-chip[aria-pressed="true"] {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+.toggle-chip .dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--rule);
+  transition: background 0.15s ease;
+}
+.toggle-chip[aria-pressed="true"] .dot {
+  background: var(--accent);
+}
+
+.tone-group {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.tone-label {
+  font-size: 0.72rem;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--muted);
+  font-weight: 500;
+}
+.segmented {
+  display: inline-flex;
+  background: var(--paper);
+  border: 1px solid var(--rule);
+  border-radius: 5px;
+  padding: 2px;
+}
+.segmented button {
+  appearance: none;
+  border: none;
+  background: transparent;
+  color: var(--muted);
+  font-family: var(--font-body);
+  font-size: 0.8rem;
+  font-weight: 500;
+  padding: 4px 9px;
+  border-radius: 3px;
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+.segmented button[aria-pressed="true"] {
+  background: var(--ink);
+  color: var(--paper);
+}
+
+.btn-export {
+  appearance: none;
+  border: 1px solid var(--rule);
+  background: var(--paper);
+  color: var(--ink);
+  font-family: var(--font-body);
+  font-size: 0.8rem;
+  font-weight: 500;
+  padding: 5px 10px;
+  border-radius: 5px;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  transition: border-color 0.15s ease, background 0.15s ease;
+}
+.btn-export:hover { border-color: var(--muted); background: #fff; }
+.btn-export:active { transform: translateY(1px); }
+.btn-export svg { width: 13px; height: 13px; stroke: currentColor; fill: none; stroke-width: 1.8; }
+
+.audio-notice {
+  font-size: 0.8rem;
+  color: var(--muted);
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.audio-notice[hidden] { display: none; }
+.audio-notice.is-error { color: var(--accent); }
+.spinner {
+  width: 12px;
+  height: 12px;
+  border: 2px solid var(--rule);
+  border-top-color: var(--accent);
+  border-radius: 50%;
+  animation: spin 0.7s linear infinite;
+  flex-shrink: 0;
+}
+@keyframes spin { to { transform: rotate(360deg); } }
+
+/* Score */
+#score { width: 100%; overflow-x: auto; }
+#score svg { color: var(--ink); }
+#score svg .abcjs-note.is-playing,
+#score svg .abcjs-note.is-playing path {
+  fill: var(--accent) !important;
+  stroke: var(--accent) !important;
+}
+
+/* Key Reference Grid */
+.section-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 10px;
+}
+h2 {
+  font-family: var(--font-body);
+  font-size: 0.75rem;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--muted);
+  margin: 0;
+  font-weight: 500;
+}
+.grid-hint {
+  font-size: 0.8rem;
+  color: var(--muted);
+}
+
+.grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(140px, 1fr));
+  gap: 0;
+  border-top: 1px solid var(--rule);
+  border-left: 1px solid var(--rule);
+}
+.key {
+  padding: 10px 12px;
+  border-right: 1px solid var(--rule);
+  border-bottom: 1px solid var(--rule);
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  cursor: pointer;
+  position: relative;
+  background: transparent;
+  text-align: left;
+  font: inherit;
+  color: inherit;
+  transition: background 0.12s ease, box-shadow 0.12s ease;
+}
+.key:hover {
+  background: var(--paper-elevated);
+}
+.key.is-playing {
+  background: var(--accent-soft);
+  box-shadow: inset 0 0 0 2px var(--accent);
+  z-index: 1;
+}
+.key.is-locked::after {
+  content: "LOOP";
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  font-family: var(--font-mono);
+  font-size: 0.62rem;
+  letter-spacing: 0.08em;
+  color: var(--paper);
+  background: var(--accent);
+  padding: 1px 5px;
+  border-radius: 3px;
+}
+.key .name {
+  font-family: var(--font-display);
+  font-size: 1.15rem;
+}
+.key .notes {
+  font-family: var(--font-mono);
+  font-size: 0.9rem;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+.key.is-playing .name { color: var(--accent); }
+.key.is-playing .notes { color: var(--ink); }
+
+.tip {
+  color: var(--muted);
+  font-size: 0.9rem;
+  max-width: 65ch;
+  margin: 0;
+}
+
+@media (max-width: 640px) {
+  .status-pill { margin-left: 0; width: 100%; justify-content: space-between; }
+  .transport-row--secondary { gap: 10px; }
+}
+</style>
+</head>
+<body>
+
+<main class="sheet">
+  <header>
+    <h1>Minor 1‑3‑4‑5 in all 12 keys</h1>
+    <p class="meta">Natural minor degrees <b>1 · ♭3 · 4 · 5</b> — chromatic from B♭, one bar per key</p>
+  </header>
+
+  <!-- Interactive Jazz Playback Control Bar -->
+  <section class="transport" aria-label="Playback controls">
+    <div class="transport-row">
+      <button type="button" id="playBtn" class="btn-play" aria-pressed="false" title="Play or Stop (Spacebar)">
+        <svg id="playIcon" viewBox="0 0 16 16" aria-hidden="true"><path d="M3 2.5v11l10-5.5z"/></svg>
+        <span id="playLabel">Play</span>
+      </button>
+
+      <div class="tempo-group">
+        <span class="tempo-label">Tempo</span>
+        <button type="button" id="tempoDown" class="btn-step" aria-label="Decrease tempo by 2 BPM">−2</button>
+        <input type="range" id="tempoSlider" class="tempo-slider" min="40" max="180" step="2" value="60" aria-label="Tempo in BPM">
+        <button type="button" id="tempoUp" class="btn-step" aria-label="Increase tempo by 2 BPM">+2</button>
+        <span id="tempoValue" class="tempo-readout">60 BPM</span>
+      </div>
+
+      <div class="status-pill" aria-live="polite">
+        <span id="statusChord" class="status-chord">B♭m</span>
+        <div class="beat-dots" id="beatDots">
+          <span class="beat-dot" data-beat="0">1</span>
+          <span class="beat-dot" data-beat="1">♭3</span>
+          <span class="beat-dot" data-beat="2">4</span>
+          <span class="beat-dot" data-beat="3">5</span>
+        </div>
+      </div>
+    </div>
+
+    <div class="transport-row transport-row--secondary">
+      <div class="controls-cluster">
+        <button type="button" id="backingToggle" class="toggle-chip" aria-pressed="true">
+          <span class="dot"></span>Jazz Backing
+        </button>
+        <button type="button" id="loopToggle" class="toggle-chip" aria-pressed="false">
+          <span class="dot"></span>Loop All
+        </button>
+        <button type="button" id="countInToggle" class="toggle-chip" aria-pressed="true">
+          <span class="dot"></span>Count-in
+        </button>
+        <button type="button" id="loopKeyToggle" class="toggle-chip" aria-pressed="false" title="Loop only the currently selected key">
+          <span class="dot"></span>Loop Key
+        </button>
+        <button type="button" id="reverbToggle" class="toggle-chip" aria-pressed="true" title="Toggle warm jazz club room reverb">
+          <span class="dot"></span>Room Reverb
+        </button>
+      </div>
+
+      <div class="controls-cluster">
+        <div class="tone-group">
+          <span class="tone-label">Sax Tone</span>
+          <div class="segmented" role="group" aria-label="Saxophone tone">
+            <button type="button" id="toneTenor" aria-pressed="true">Tenor</button>
+            <button type="button" id="toneAlto" aria-pressed="false">Alto</button>
+          </div>
+        </div>
+        <button type="button" id="exportMidiBtn" class="btn-export" title="Download MIDI file at current tempo for MuseScore or DAW">
+          <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 2.5v8m0 0l-3-3m3 3l3-3M2.5 13h11"/></svg>
+          Export MIDI
+        </button>
+      </div>
+    </div>
+
+    <div id="audioNotice" class="audio-notice" role="status" aria-live="polite" hidden>
+      <span id="audioSpinner" class="spinner" aria-hidden="true"></span>
+      <span id="audioNoticeText">Loading MusyngKite studio saxophone samples…</span>
+    </div>
+  </section>
+
+  <div id="score" aria-label="Notation: 12 measures, one per minor key"></div>
+
+  <section>
+    <div class="section-head">
+      <h2>Key reference</h2>
+      <span class="grid-hint">Click any key to jump &amp; play · toggle <b>Loop Key</b> to isolate one bar</span>
+    </div>
+    <div class="grid" id="grid"></div>
+  </section>
+
+  <p class="tip">Start slow with a metronome (around 60 bpm), say the chord name before each bar, and aim for no pause at the barlines. Once it's clean, play each bar up and back down (1‑3‑4‑5‑4‑3‑1).</p>
+</main>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/abcjs/6.4.4/abcjs-basic-min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/soundfont-player@0.12.0/dist/soundfont-player.min.js"></script>
+<script>
+(() => {
+  /* =========================================================================
+     1. Musical Data (Preserves exact 12 measures & written pitches)
+     ========================================================================= */
+  const keys = [
+    { name: "B♭m", notesText: "B♭ D♭ E♭ F", midi: [58, 61, 63, 65], rootMidi: 46 },
+    { name: "Bm",  notesText: "B D E F♯",   midi: [59, 62, 64, 66], rootMidi: 47 },
+    { name: "Cm",  notesText: "C E♭ F G",   midi: [60, 63, 65, 67], rootMidi: 48 },
+    { name: "C♯m", notesText: "C♯ E F♯ G♯", midi: [61, 64, 66, 68], rootMidi: 49 },
+    { name: "Dm",  notesText: "D F G A",    midi: [62, 65, 67, 69], rootMidi: 50 },
+    { name: "E♭m", notesText: "E♭ G♭ A♭ B♭",midi: [63, 66, 68, 70], rootMidi: 51 },
+    { name: "Em",  notesText: "E G A B",    midi: [64, 67, 69, 71], rootMidi: 52 },
+    { name: "Fm",  notesText: "F A♭ B♭ C",  midi: [65, 68, 70, 72], rootMidi: 41 },
+    { name: "F♯m", notesText: "F♯ A B C♯",  midi: [66, 69, 71, 73], rootMidi: 42 },
+    { name: "Gm",  notesText: "G B♭ C D",   midi: [67, 70, 72, 74], rootMidi: 43 },
+    { name: "G♯m", notesText: "G♯ B C♯ D♯", midi: [68, 71, 73, 75], rootMidi: 44 },
+    { name: "Am",  notesText: "A C D E",    midi: [69, 72, 74, 76], rootMidi: 45 }
+  ];
+
+  // Render 12-key reference grid
+  const gridEl = document.getElementById("grid");
+  gridEl.innerHTML = keys.map((k, idx) =>
+    `<button type="button" class="key" data-bar="${idx}">
+      <span class="name">${k.name}</span>
+      <span class="notes">${k.notesText}</span>
+    </button>`
+  ).join("");
+  const keyCards = Array.from(gridEl.querySelectorAll(".key"));
+
+  // Render exact ABCJS score
+  const deg = "w: 1 ♭3 4 5 1 ♭3 4 5 1 ♭3 4 5 1 ♭3 4 5";
+  const abc = `X:1
+M:4/4
+L:1/4
+Q:1/4=60
+K:C
+"B♭m"_B, _D _E F | "Bm"B, D E ^F | "Cm"C _E F G | "C♯m"^C E ^F ^G |
+${deg}
+"Dm"D F G A | "E♭m"_E _G _A _B | "Em"E G A B | "Fm"F _A _B c |
+${deg}
+"F♯m"^F A B ^c | "Gm"G _B c d | "G♯m"^G B ^c ^d | "Am"A c d e |]
+${deg}
+`;
+
+  let svgNotes = [];
+  try {
+    ABCJS.renderAbc("score", abc, {
+      responsive: "resize",
+      add_classes: true,
+      staffwidth: 860,
+      paddingtop: 0
+    });
+    svgNotes = Array.from(document.querySelectorAll("#score svg .abcjs-note"));
+  } catch (e) {
+    document.getElementById("score").textContent =
+      "The notation couldn't load. The key reference below has every note.";
+  }
+
+  /* =========================================================================
+     2. Playback State & UI References
+     ========================================================================= */
+  const state = {
+    isPlaying: false,
+    bpm: 60,
+    jazzBacking: true,
+    loopAll: false,
+    countIn: true,
+    loopKey: false,
+    reverbOn: true,
+    selectedBar: 0,
+    saxTone: "tenor" // "tenor" | "alto"
+  };
+
+  const playBtn = document.getElementById("playBtn");
+  const playIcon = document.getElementById("playIcon");
+  const playLabel = document.getElementById("playLabel");
+  const tempoSlider = document.getElementById("tempoSlider");
+  const tempoValue = document.getElementById("tempoValue");
+  const tempoDown = document.getElementById("tempoDown");
+  const tempoUp = document.getElementById("tempoUp");
+  const backingToggle = document.getElementById("backingToggle");
+  const loopToggle = document.getElementById("loopToggle");
+  const countInToggle = document.getElementById("countInToggle");
+  const loopKeyToggle = document.getElementById("loopKeyToggle");
+  const reverbToggle = document.getElementById("reverbToggle");
+  const toneTenor = document.getElementById("toneTenor");
+  const toneAlto = document.getElementById("toneAlto");
+  const exportMidiBtn = document.getElementById("exportMidiBtn");
+  const audioNotice = document.getElementById("audioNotice");
+  const audioSpinner = document.getElementById("audioSpinner");
+  const audioNoticeText = document.getElementById("audioNoticeText");
+  const statusChord = document.getElementById("statusChord");
+  const beatDots = Array.from(document.querySelectorAll("#beatDots .beat-dot"));
+
+  /* =========================================================================
+     3. Studio Audio Engine (MusyngKite SoundFonts + Warm Sax Chain)
+     ========================================================================= */
+  let audioCtx = null;
+  let masterGain = null;
+  let saxBus = null;
+  let backingBus = null;
+  let reverbNode = null;
+  let reverbWetGain = null;
+  let noiseBuffer = null;
+
+  const instruments = {
+    tenor: null,
+    alto: null,
+    bass: null,
+    piano: null
+  };
+  const loadingPromises = {};
+
+  function setNotice(message, { loading = false, isError = false } = {}) {
+    if (!message) {
+      audioNotice.hidden = true;
+      return;
+    }
+    audioNotice.hidden = false;
+    audioNotice.classList.toggle("is-error", isError);
+    audioSpinner.style.display = loading ? "inline-block" : "none";
+    audioNoticeText.textContent = message;
+  }
+
+  function ensureAudio() {
+    if (!audioCtx) {
+      const AudioCtx = window.AudioContext || window.webkitAudioContext;
+      audioCtx = new AudioCtx();
+
+      masterGain = audioCtx.createGain();
+      masterGain.gain.value = 0.92;
+
+      const comp = audioCtx.createDynamicsCompressor();
+      comp.threshold.value = -12;
+      comp.knee.value = 16;
+      comp.ratio.value = 3;
+      comp.attack.value = 0.01;
+      comp.release.value = 0.16;
+
+      masterGain.connect(comp);
+      comp.connect(audioCtx.destination);
+
+      // Stereo convolution reverb (warm jazz club room)
+      reverbNode = audioCtx.createConvolver();
+      reverbNode.buffer = createRoomImpulse(audioCtx, 1.5, 2.6);
+      reverbWetGain = audioCtx.createGain();
+      reverbWetGain.gain.value = state.reverbOn ? 0.28 : 0.0;
+      reverbNode.connect(reverbWetGain);
+      reverbWetGain.connect(masterGain);
+
+      // Warm Studio Saxophone Chain:
+      // saxBus -> mid-warmth boost (~400Hz) -> gentle low-pass (~4.5kHz) -> dry + reverb
+      saxBus = audioCtx.createGain();
+      saxBus.gain.value = 1.05;
+
+      const saxWarmth = audioCtx.createBiquadFilter();
+      saxWarmth.type = "peaking";
+      saxWarmth.frequency.value = 400;
+      saxWarmth.Q.value = 1.1;
+      saxWarmth.gain.value = 3.2;
+
+      const saxRolloff = audioCtx.createBiquadFilter();
+      saxRolloff.type = "lowpass";
+      saxRolloff.frequency.value = 4500;
+      saxRolloff.Q.value = 0.7;
+
+      const saxDry = audioCtx.createGain();
+      saxDry.gain.value = 0.92;
+
+      saxBus.connect(saxWarmth);
+      saxWarmth.connect(saxRolloff);
+      saxRolloff.connect(saxDry);
+      saxDry.connect(masterGain);
+      saxRolloff.connect(reverbNode);
+
+      // Backing rhythm section bus (bass + Rhodes)
+      backingBus = audioCtx.createGain();
+      backingBus.gain.value = 0.78;
+      backingBus.connect(masterGain);
+
+      const backingReverbSend = audioCtx.createGain();
+      backingReverbSend.gain.value = 0.18;
+      backingBus.connect(backingReverbSend);
+      backingReverbSend.connect(reverbNode);
+
+      // White noise buffer for brushed swing ride cymbal & count-in clicks
+      const len = audioCtx.sampleRate * 2;
+      noiseBuffer = audioCtx.createBuffer(1, len, audioCtx.sampleRate);
+      const data = noiseBuffer.getChannelData(0);
+      for (let i = 0; i < len; i++) {
+        data[i] = Math.random() * 2 - 1;
+      }
+    }
+    if (audioCtx.state === "suspended") {
+      return audioCtx.resume();
+    }
+    return Promise.resolve();
+  }
+
+  function createRoomImpulse(ctx, duration, decay) {
+    const length = Math.floor(ctx.sampleRate * duration);
+    const impulse = ctx.createBuffer(2, length, ctx.sampleRate);
+    for (let ch = 0; ch < 2; ch++) {
+      const channel = impulse.getChannelData(ch);
+      let lp = 0;
+      for (let i = 0; i < length; i++) {
+        const env = Math.pow(1 - i / length, decay);
+        const white = Math.random() * 2 - 1;
+        lp = lp * 0.75 + white * 0.25;
+        channel[i] = lp * env;
+      }
+    }
+    return impulse;
+  }
+
+  function loadInstrument(key, soundfontName, destination) {
+    if (instruments[key]) return Promise.resolve(instruments[key]);
+    if (loadingPromises[key]) return loadingPromises[key];
+
+    if (typeof Soundfont === "undefined") {
+      return Promise.reject(new Error("Soundfont library unavailable (check internet connection)."));
+    }
+
+    loadingPromises[key] = Soundfont.instrument(audioCtx, soundfontName, {
+      soundfont: "MusyngKite",
+      destination: destination
+    }).then((inst) => {
+      instruments[key] = inst;
+      delete loadingPromises[key];
+      return inst;
+    }).catch((err) => {
+      delete loadingPromises[key];
+      throw err;
+    });
+
+    return loadingPromises[key];
+  }
+
+  async function ensureRequiredInstruments() {
+    await ensureAudio();
+    const tasks = [];
+
+    const saxKey = state.saxTone;
+    const saxName = saxKey === "tenor" ? "tenor_sax" : "alto_sax";
+    if (!instruments[saxKey]) {
+      tasks.push(loadInstrument(saxKey, saxName, saxBus));
+    }
+
+    if (state.jazzBacking) {
+      if (!instruments.bass) {
+        tasks.push(loadInstrument("bass", "acoustic_bass", backingBus));
+      }
+      if (!instruments.piano) {
+        tasks.push(loadInstrument("piano", "electric_piano_1", backingBus));
+      }
+    }
+
+    if (tasks.length === 0) return true;
+
+    setNotice(`Loading MusyngKite ${saxKey === "tenor" ? "Tenor" : "Alto"} Sax & jazz backing samples…`, { loading: true });
+    try {
+      await Promise.all(tasks);
+      setNotice("");
+      return true;
+    } catch (err) {
+      setNotice("Could not load studio samples (offline or CDN blocked). You can still export MIDI for MuseScore.", { isError: true });
+      return false;
+    }
+  }
+
+  function playSaxNote(midi, startTime, duration) {
+    const isTenor = state.saxTone === "tenor";
+    const inst = instruments[state.saxTone];
+    if (!inst) return;
+    const pitchMidi = isTenor ? midi - 12 : midi;
+    inst.play(pitchMidi, startTime, {
+      duration: duration,
+      gain: isTenor ? 1.55 : 1.35
+    });
+  }
+
+  function playBassNote(midi, startTime, duration) {
+    if (!instruments.bass) return;
+    instruments.bass.play(midi, startTime, {
+      duration: duration,
+      gain: 1.3
+    });
+  }
+
+  function playRhodesChord(rootMidi, startTime, duration) {
+    if (!instruments.piano) return;
+    const base = rootMidi + 12;
+    const intervals = [0, 3, 7, 10]; // Minor 7th voicing (1, b3, 5, b7)
+    intervals.forEach((semi, idx) => {
+      instruments.piano.play(base + semi, startTime + idx * 0.008, {
+        duration: duration,
+        gain: 0.42
+      });
+    });
+  }
+
+  /**
+   * Brushed Swing Ride Cymbal & Jazz Hi-Hat / Rim Click
+   */
+  function playRide(startTime, accent = false) {
+    const src = audioCtx.createBufferSource();
+    src.buffer = noiseBuffer;
+
+    const hp = audioCtx.createBiquadFilter();
+    hp.type = "highpass";
+    hp.frequency.value = 5400;
+
+    const bp = audioCtx.createBiquadFilter();
+    bp.type = "bandpass";
+    bp.frequency.value = 8200;
+    bp.Q.value = 1.2;
+
+    const env = audioCtx.createGain();
+    const vol = accent ? 0.06 : 0.035;
+    const len = accent ? 0.17 : 0.09;
+    env.gain.setValueAtTime(0.0001, startTime);
+    env.gain.linearRampToValueAtTime(vol, startTime + 0.005);
+    env.gain.exponentialRampToValueAtTime(0.0001, startTime + len);
+
+    src.connect(hp);
+    hp.connect(bp);
+    bp.connect(env);
+    env.connect(masterGain);
+
+    src.start(startTime);
+    src.stop(startTime + len + 0.02);
+  }
+
+  function playCountInClick(startTime, isDownbeat) {
+    const src = audioCtx.createBufferSource();
+    src.buffer = noiseBuffer;
+    const bp = audioCtx.createBiquadFilter();
+    bp.type = "bandpass";
+    bp.frequency.value = isDownbeat ? 2800 : 2100;
+    bp.Q.value = 3.5;
+
+    const env = audioCtx.createGain();
+    env.gain.setValueAtTime(0.0001, startTime);
+    env.gain.linearRampToValueAtTime(isDownbeat ? 0.2 : 0.13, startTime + 0.003);
+    env.gain.exponentialRampToValueAtTime(0.0001, startTime + 0.055);
+
+    src.connect(bp);
+    bp.connect(env);
+    env.connect(masterGain);
+    src.start(startTime);
+    src.stop(startTime + 0.065);
+  }
+
+  /* =========================================================================
+     4. Real-Time Lookahead Scheduler (Handles Live Tempo Changes Smoothly)
+     ========================================================================= */
+  let schedulerTimer = null;
+  let nextNoteTime = 0;
+  let currentBar = 0;
+  let currentBeat = 0;
+  let countInRemaining = 0;
+  let uiTimeouts = [];
+
+  const LOOKAHEAD_MS = 25;
+  const SCHEDULE_AHEAD_SEC = 0.12;
+
+  function scheduleUI(callback, audioTime) {
+    const delayMs = Math.max(0, (audioTime - audioCtx.currentTime) * 1000);
+    const id = setTimeout(() => {
+      if (state.isPlaying) callback();
+    }, delayMs);
+    uiTimeouts.push(id);
+  }
+
+  function clearVisualHighlights() {
+    keyCards.forEach(c => c.classList.remove("is-playing"));
+    svgNotes.forEach(n => n.classList.remove("is-playing"));
+    beatDots.forEach(d => d.classList.remove("active", "countin"));
+  }
+
+  function updateVisuals(barIdx, beatIdx, isCountIn = false) {
+    clearVisualHighlights();
+    if (isCountIn) {
+      statusChord.textContent = "In…";
+      if (beatDots[beatIdx]) beatDots[beatIdx].classList.add("countin");
+      return;
+    }
+
+    const keyObj = keys[barIdx];
+    statusChord.textContent = keyObj.name;
+
+    if (keyCards[barIdx]) {
+      keyCards[barIdx].classList.add("is-playing");
+    }
+    if (beatDots[beatIdx]) {
+      beatDots[beatIdx].classList.add("active");
+    }
+
+    const noteIndex = barIdx * 4 + beatIdx;
+    if (svgNotes[noteIndex]) {
+      svgNotes[noteIndex].classList.add("is-playing");
+    }
+  }
+
+  function scheduleStep(time) {
+    const secPerBeat = 60 / state.bpm;
+
+    if (countInRemaining > 0) {
+      const countBeat = 4 - countInRemaining;
+      playCountInClick(time, countBeat === 0 || countBeat === 2);
+      scheduleUI(() => updateVisuals(currentBar, countBeat, true), time);
+      countInRemaining--;
+      nextNoteTime += secPerBeat;
+      return;
+    }
+
+    const bar = currentBar;
+    const beat = currentBeat;
+    const keyObj = keys[bar];
+    const saxMidi = keyObj.midi[beat];
+
+    // 1. Lead Jazz Saxophone
+    playSaxNote(saxMidi, time, secPerBeat * 0.90);
+
+    // 2. Jazz Rhythm Section Backing
+    if (state.jazzBacking) {
+      // Walking upright bass: 1 -> 5 -> b3 -> chromatic approach to next root
+      const nextBar = state.loopKey ? bar : (bar + 1) % keys.length;
+      const nextRoot = keys[nextBar].rootMidi;
+      const approach = nextRoot - 1;
+      const bassLine = [keyObj.rootMidi, keyObj.rootMidi + 7, keyObj.rootMidi + 3, approach];
+      playBassNote(bassLine[beat], time, secPerBeat * 0.92);
+
+      // Swing ride cymbal: beat 1, beat 2 + swung "and" of 2, beat 3, beat 4 + swung "and" of 4
+      playRide(time, beat === 0 || beat === 2);
+      if (beat === 1 || beat === 3) {
+        playRide(time + secPerBeat * 0.66, false);
+      }
+
+      // Soft electric piano minor-7th comping on beat 1 and syncopated "and" of 3
+      if (beat === 0) {
+        playRhodesChord(keyObj.rootMidi, time, secPerBeat * 1.65);
+      } else if (beat === 2) {
+        playRhodesChord(keyObj.rootMidi, time + secPerBeat * 0.66, secPerBeat * 1.15);
+      }
+    }
+
+    // 3. Sync Visuals
+    scheduleUI(() => updateVisuals(bar, beat, false), time);
+
+    // 4. Advance Beat / Bar
+    nextNoteTime += secPerBeat;
+    currentBeat++;
+    if (currentBeat >= 4) {
+      currentBeat = 0;
+      if (state.loopKey) {
+        currentBar = state.selectedBar;
+      } else {
+        currentBar++;
+        if (currentBar >= keys.length) {
+          if (state.loopAll) {
+            currentBar = 0;
+          } else {
+            // Schedule graceful stop after the final note finishes
+            const stopDelay = Math.max(0, (nextNoteTime - audioCtx.currentTime) * 1000);
+            const id = setTimeout(() => stopPlayback(), stopDelay);
+            uiTimeouts.push(id);
+            clearInterval(schedulerTimer);
+            schedulerTimer = null;
+          }
+        }
+      }
+    }
+  }
+
+  function scheduler() {
+    while (nextNoteTime < audioCtx.currentTime + SCHEDULE_AHEAD_SEC) {
+      scheduleStep(nextNoteTime);
+      if (!schedulerTimer) break;
+    }
+  }
+
+  async function startPlayback(startBar = state.selectedBar, withCountIn = state.countIn) {
+    stopPlayback(false);
+    playBtn.disabled = true;
+
+    const ready = await ensureRequiredInstruments();
+    playBtn.disabled = false;
+    if (!ready) return;
+
+    state.isPlaying = true;
+    currentBar = startBar;
+    currentBeat = 0;
+    countInRemaining = withCountIn ? 4 : 0;
+    nextNoteTime = audioCtx.currentTime + 0.08;
+
+    playBtn.setAttribute("aria-pressed", "true");
+    playLabel.textContent = "Stop";
+    playIcon.innerHTML = '<rect x="3" y="3" width="10" height="10" rx="1"/>';
+
+    schedulerTimer = setInterval(scheduler, LOOKAHEAD_MS);
+  }
+
+  function stopPlayback(resetVisuals = true) {
+    state.isPlaying = false;
+    if (schedulerTimer) {
+      clearInterval(schedulerTimer);
+      schedulerTimer = null;
+    }
+    uiTimeouts.forEach(clearTimeout);
+    uiTimeouts = [];
+
+    playBtn.setAttribute("aria-pressed", "false");
+    playLabel.textContent = "Play";
+    playIcon.innerHTML = '<path d="M3 2.5v11l10-5.5z"/>';
+
+    if (resetVisuals) {
+      clearVisualHighlights();
+      statusChord.textContent = keys[state.selectedBar].name;
+    }
+  }
+
+  /* =========================================================================
+     5. Standard MIDI File (.mid) Exporter for MuseScore / DAW
+     ========================================================================= */
+  function encodeVarLen(val) {
+    const bytes = [val & 0x7f];
+    let v = val >> 7;
+    while (v > 0) {
+      bytes.unshift((v & 0x7f) | 0x80);
+      v >>= 7;
+    }
+    return bytes;
+  }
+
+  function exportMidiFile() {
+    const ppq = 480;
+    const tempoUsec = Math.round(60000000 / state.bpm);
+    const isTenor = state.saxTone === "tenor";
+    const program = isTenor ? 66 : 65; // GM 66 = Tenor Sax, 65 = Alto Sax
+    const transpose = isTenor ? -12 : 0;
+
+    const track = [];
+    const pushEvent = (delta, bytes) => {
+      track.push(...encodeVarLen(delta), ...bytes);
+    };
+
+    // Track name
+    const nameBytes = Array.from("Minor 1-3-4-5 Drill").map(c => c.charCodeAt(0));
+    pushEvent(0, [0xff, 0x03, nameBytes.length, ...nameBytes]);
+
+    // Tempo meta-event
+    pushEvent(0, [0xff, 0x51, 0x03, (tempoUsec >> 16) & 0xff, (tempoUsec >> 8) & 0xff, tempoUsec & 0xff]);
+
+    // Time signature 4/4
+    pushEvent(0, [0xff, 0x58, 0x04, 0x04, 0x02, 0x18, 0x08]);
+
+    // Program change (Channel 0)
+    pushEvent(0, [0xc0, program]);
+
+    // 12 bars x 4 quarter notes
+    let pendingDelta = 0;
+    keys.forEach((k) => {
+      k.midi.forEach((m) => {
+        const pitch = m + transpose;
+        pushEvent(pendingDelta, [0x90, pitch, 96]); // Note On
+        pushEvent(ppq - 24, [0x80, pitch, 0]);     // Note Off (clean articulation)
+        pendingDelta = 24;
+      });
+    });
+
+    // End of track
+    pushEvent(0, [0xff, 0x2f, 0x00]);
+
+    const header = [
+      0x4d, 0x54, 0x68, 0x64, // MThd
+      0x00, 0x00, 0x00, 0x06, // length 6
+      0x00, 0x00,             // format 0
+      0x00, 0x01,             // 1 track
+      (ppq >> 8) & 0xff, ppq & 0xff
+    ];
+
+    const trkLen = track.length;
+    const trkHeader = [
+      0x4d, 0x54, 0x72, 0x6b, // MTrk
+      (trkLen >> 24) & 0xff, (trkLen >> 16) & 0xff, (trkLen >> 8) & 0xff, trkLen & 0xff
+    ];
+
+    const midiBytes = new Uint8Array([...header, ...trkHeader, ...track]);
+    const blob = new Blob([midiBytes], { type: "audio/midi" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `minor-1345-drill-${state.saxTone}-${state.bpm}bpm.mid`;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+  }
+
+  /* =========================================================================
+     6. UI Event Bindings
+     ========================================================================= */
+  function setTempo(newBpm) {
+    const clamped = Math.max(40, Math.min(180, Math.round(newBpm)));
+    state.bpm = clamped;
+    tempoSlider.value = clamped;
+    tempoValue.textContent = `${clamped} BPM`;
+  }
+
+  playBtn.addEventListener("click", () => {
+    if (state.isPlaying) {
+      stopPlayback();
+    } else {
+      startPlayback(state.loopKey ? state.selectedBar : 0, state.countIn);
+    }
+  });
+
+  tempoSlider.addEventListener("input", (e) => setTempo(Number(e.target.value)));
+  tempoDown.addEventListener("click", () => setTempo(state.bpm - 2));
+  tempoUp.addEventListener("click", () => setTempo(state.bpm + 2));
+
+  backingToggle.addEventListener("click", () => {
+    state.jazzBacking = !state.jazzBacking;
+    backingToggle.setAttribute("aria-pressed", String(state.jazzBacking));
+    if (state.jazzBacking && audioCtx) {
+      ensureRequiredInstruments();
+    }
+  });
+
+  reverbToggle.addEventListener("click", () => {
+    state.reverbOn = !state.reverbOn;
+    reverbToggle.setAttribute("aria-pressed", String(state.reverbOn));
+    if (reverbWetGain && audioCtx) {
+      reverbWetGain.gain.setTargetAtTime(state.reverbOn ? 0.28 : 0.0, audioCtx.currentTime, 0.03);
+    }
+  });
+
+  loopToggle.addEventListener("click", () => {
+    state.loopAll = !state.loopAll;
+    loopToggle.setAttribute("aria-pressed", String(state.loopAll));
+    if (state.loopAll && state.loopKey) {
+      state.loopKey = false;
+      loopKeyToggle.setAttribute("aria-pressed", "false");
+      updateLockedCard();
+    }
+  });
+
+  countInToggle.addEventListener("click", () => {
+    state.countIn = !state.countIn;
+    countInToggle.setAttribute("aria-pressed", String(state.countIn));
+  });
+
+  function updateLockedCard() {
+    keyCards.forEach((card, idx) => {
+      card.classList.toggle("is-locked", state.loopKey && idx === state.selectedBar);
+    });
+  }
+
+  loopKeyToggle.addEventListener("click", () => {
+    state.loopKey = !state.loopKey;
+    loopKeyToggle.setAttribute("aria-pressed", String(state.loopKey));
+    if (state.loopKey && state.loopAll) {
+      state.loopAll = false;
+      loopToggle.setAttribute("aria-pressed", "false");
+    }
+    updateLockedCard();
+  });
+
+  toneTenor.addEventListener("click", () => {
+    state.saxTone = "tenor";
+    toneTenor.setAttribute("aria-pressed", "true");
+    toneAlto.setAttribute("aria-pressed", "false");
+    if (audioCtx) ensureRequiredInstruments();
+  });
+
+  toneAlto.addEventListener("click", () => {
+    state.saxTone = "alto";
+    toneAlto.setAttribute("aria-pressed", "true");
+    toneTenor.setAttribute("aria-pressed", "false");
+    if (audioCtx) ensureRequiredInstruments();
+  });
+
+  exportMidiBtn.addEventListener("click", exportMidiFile);
+
+  // Click any key card to jump playback immediately to that bar
+  keyCards.forEach((card) => {
+    card.addEventListener("click", () => {
+      const barIdx = Number(card.dataset.bar);
+      state.selectedBar = barIdx;
+      updateLockedCard();
+      startPlayback(barIdx, false);
+    });
+  });
+
+  // Spacebar toggles Play / Stop
+  window.addEventListener("keydown", (e) => {
+    if (e.code === "Space" && !["INPUT", "TEXTAREA", "SELECT"].includes(e.target.tagName)) {
+      e.preventDefault();
+      playBtn.click();
+    }
+  });
+})();
+</script>
+</body>
+</html>
