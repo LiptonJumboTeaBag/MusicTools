@@ -6,6 +6,7 @@ import {
   type MixerState,
   type PlaybackVisualEvent,
 } from './audio/jazzEngine';
+import { DrillControls, type SpeedBuilderConfig } from './components/DrillControls';
 import { KeyGrid } from './components/KeyGrid';
 import { MixerPanel } from './components/MixerPanel';
 import { ScoreSheet } from './components/ScoreSheet';
@@ -21,12 +22,27 @@ import {
 import { INSTRUMENTS, type InstrumentId } from './music/transposition';
 
 export default function App() {
-  const [patternId] = useState<string>('minor-1345');
-  const [direction] = useState<DrillDirection>('up');
-  const [keyOrder] = useState<KeyOrder>('chromatic-up');
+  // Drill generator configuration
+  const [patternId, setPatternId] = useState<string>('minor-1345');
+  const [direction, setDirection] = useState<DrillDirection>('up');
+  const [keyOrder, setKeyOrder] = useState<KeyOrder>('chromatic-up');
+  const [randomSeed, setRandomSeed] = useState<number>(42);
   const [instrumentId, setInstrumentId] = useState<InstrumentId>('tenor');
   const [bpm, setBpm] = useState<number>(60);
-  const [swingRatio] = useState<number>(0.62);
+  const [swingRatio, setSwingRatio] = useState<number>(0.62);
+  const [showChords, setShowChords] = useState<boolean>(true);
+  const [showDegrees, setShowDegrees] = useState<boolean>(true);
+  const [showNoteNames, setShowNoteNames] = useState<boolean>(false);
+
+  // Speed builder (auto-tempo ramp)
+  const [speedBuilder, setSpeedBuilder] = useState<SpeedBuilderConfig>({
+    enabled: false,
+    stepBpm: 4,
+    targetBpm: 120,
+    passCount: 1,
+  });
+  const speedBuilderRef = useRef(speedBuilder);
+  speedBuilderRef.current = speedBuilder;
 
   // Playback toggles
   const [isPlaying, setIsPlaying] = useState<boolean>(false);
@@ -62,19 +78,20 @@ export default function App() {
         direction,
         keyOrder,
         instrumentId,
+        randomSeed,
       }),
-    [patternId, direction, keyOrder, instrumentId],
+    [patternId, direction, keyOrder, instrumentId, randomSeed],
   );
 
   const abc = useMemo(
     () =>
       generateAbcNotation(bars, {
         bpm,
-        showChords: true,
-        showDegrees: true,
-        showNoteNames: false,
+        showChords,
+        showDegrees,
+        showNoteNames,
       }),
-    [bars, bpm],
+    [bars, bpm, showChords, showDegrees, showNoteNames],
   );
 
   const engineRef = useRef<JazzAudioEngine | null>(null);
@@ -86,6 +103,14 @@ export default function App() {
       setActiveNoteIndex(null);
       setActiveBeat(null);
       setPhase('play');
+      return;
+    }
+    if (ev.type === 'passComplete') {
+      const sb = speedBuilderRef.current;
+      if (sb.enabled) {
+        setBpm((prev) => Math.min(sb.targetBpm, prev + sb.stepBpm));
+        setSpeedBuilder((prev) => ({ ...prev, passCount: prev.passCount + 1 }));
+      }
       return;
     }
     if (ev.type === 'countin') {
@@ -124,7 +149,6 @@ export default function App() {
       engine.dispose();
       engineRef.current = null;
     };
-    // Initialize engine once on mount; config updates flow via updateConfig below.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [handleVisualEvent]);
 
@@ -137,14 +161,25 @@ export default function App() {
       bpm,
       swingRatio,
       instrumentId,
-      loopAll,
+      loopAll: loopAll || speedBuilder.enabled,
       loopKey,
       countIn,
       reverbOn,
       callAndResponse,
       useSynthOnly,
     });
-  }, [bpm, swingRatio, instrumentId, loopAll, loopKey, countIn, reverbOn, callAndResponse, useSynthOnly]);
+  }, [
+    bpm,
+    swingRatio,
+    instrumentId,
+    loopAll,
+    speedBuilder.enabled,
+    loopKey,
+    countIn,
+    reverbOn,
+    callAndResponse,
+    useSynthOnly,
+  ]);
 
   useEffect(() => {
     engineRef.current?.setSelectedBar(selectedBar);
@@ -154,20 +189,17 @@ export default function App() {
     engineRef.current?.setMixer(mixer);
   }, [mixer]);
 
-  const startPlayback = useCallback(
-    async (startBar: number, withCountIn: boolean) => {
-      const engine = engineRef.current;
-      if (!engine) return;
-      setIsBusy(true);
-      setIsPlaying(true);
-      try {
-        await engine.start(startBar, withCountIn);
-      } finally {
-        setIsBusy(false);
-      }
-    },
-    [],
-  );
+  const startPlayback = useCallback(async (startBar: number, withCountIn: boolean) => {
+    const engine = engineRef.current;
+    if (!engine) return;
+    setIsBusy(true);
+    setIsPlaying(true);
+    try {
+      await engine.start(startBar, withCountIn);
+    } finally {
+      setIsBusy(false);
+    }
+  }, []);
 
   const stopPlayback = useCallback(() => {
     engineRef.current?.stop(true);
@@ -181,7 +213,6 @@ export default function App() {
     }
   }, [isPlaying, stopPlayback, startPlayback, loopKey, selectedBar, countIn]);
 
-  // Spacebar toggles Play / Stop
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       const tag = (e.target as HTMLElement | null)?.tagName ?? '';
@@ -206,6 +237,14 @@ export default function App() {
     },
     [startPlayback],
   );
+
+  const handleChangeSpeedBuilder = useCallback((next: SpeedBuilderConfig) => {
+    setSpeedBuilder(next);
+    if (next.enabled) {
+      setLoopAll(true);
+      setLoopKey(false);
+    }
+  }, []);
 
   const activeBar = bars[activeBarIndex ?? selectedBar] ?? bars[0];
   const beatLabels = useMemo(() => {
@@ -232,12 +271,46 @@ export default function App() {
         </div>
       </header>
 
+      <DrillControls
+        patternId={patternId}
+        direction={direction}
+        keyOrder={keyOrder}
+        swingRatio={swingRatio}
+        showChords={showChords}
+        showDegrees={showDegrees}
+        showNoteNames={showNoteNames}
+        speedBuilder={speedBuilder}
+        onChangePattern={(id) => {
+          setPatternId(id);
+          setSelectedBar(0);
+          if (isPlaying) stopPlayback();
+        }}
+        onChangeDirection={(dir) => {
+          setDirection(dir);
+          if (isPlaying) stopPlayback();
+        }}
+        onChangeKeyOrder={(order) => {
+          setKeyOrder(order);
+          setSelectedBar(0);
+          if (isPlaying) stopPlayback();
+        }}
+        onReshuffle={() => {
+          setRandomSeed((s) => s + 1);
+          if (isPlaying) stopPlayback();
+        }}
+        onChangeSwing={setSwingRatio}
+        onToggleChords={() => setShowChords((v) => !v)}
+        onToggleDegrees={() => setShowDegrees((v) => !v)}
+        onToggleNoteNames={() => setShowNoteNames((v) => !v)}
+        onChangeSpeedBuilder={handleChangeSpeedBuilder}
+      />
+
       <TransportBar
         isPlaying={isPlaying}
         isBusy={isBusy}
         bpm={bpm}
         instrumentId={instrumentId}
-        loopAll={loopAll}
+        loopAll={loopAll || speedBuilder.enabled}
         loopKey={loopKey}
         countIn={countIn}
         callAndResponse={callAndResponse}
@@ -258,12 +331,16 @@ export default function App() {
         onToggleLoopAll={() => {
           setLoopAll((v) => {
             if (!v) setLoopKey(false);
+            else setSpeedBuilder((sb) => ({ ...sb, enabled: false }));
             return !v;
           });
         }}
         onToggleLoopKey={() => {
           setLoopKey((v) => {
-            if (!v) setLoopAll(false);
+            if (!v) {
+              setLoopAll(false);
+              setSpeedBuilder((sb) => ({ ...sb, enabled: false }));
+            }
             return !v;
           });
         }}
