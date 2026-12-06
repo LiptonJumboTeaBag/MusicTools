@@ -1,6 +1,15 @@
-import { useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import {
+  DEFAULT_MIXER,
+  JazzAudioEngine,
+  type AudioStatusEvent,
+  type MixerState,
+  type PlaybackVisualEvent,
+} from './audio/jazzEngine';
 import { KeyGrid } from './components/KeyGrid';
+import { MixerPanel } from './components/MixerPanel';
 import { ScoreSheet } from './components/ScoreSheet';
+import { TransportBar } from './components/TransportBar';
 import { generateAbcNotation } from './music/abcGenerator';
 import {
   generateDrillBars,
@@ -15,9 +24,33 @@ export default function App() {
   const [patternId] = useState<string>('minor-1345');
   const [direction] = useState<DrillDirection>('up');
   const [keyOrder] = useState<KeyOrder>('chromatic-up');
-  const [instrumentId] = useState<InstrumentId>('tenor');
-  const [bpm] = useState<number>(60);
+  const [instrumentId, setInstrumentId] = useState<InstrumentId>('tenor');
+  const [bpm, setBpm] = useState<number>(60);
+  const [swingRatio] = useState<number>(0.62);
+
+  // Playback toggles
+  const [isPlaying, setIsPlaying] = useState<boolean>(false);
+  const [isBusy, setIsBusy] = useState<boolean>(false);
+  const [loopAll, setLoopAll] = useState<boolean>(false);
+  const [loopKey, setLoopKey] = useState<boolean>(false);
+  const [countIn, setCountIn] = useState<boolean>(true);
+  const [callAndResponse, setCallAndResponse] = useState<boolean>(false);
+  const [reverbOn, setReverbOn] = useState<boolean>(true);
+  const [useSynthOnly, setUseSynthOnly] = useState<boolean>(false);
+  const [showMixer, setShowMixer] = useState<boolean>(false);
+  const [mixer, setMixer] = useState<MixerState>(() => structuredClone(DEFAULT_MIXER));
+
+  // Visual sync state
   const [selectedBar, setSelectedBar] = useState<number>(0);
+  const [activeBarIndex, setActiveBarIndex] = useState<number | null>(null);
+  const [activeNoteIndex, setActiveNoteIndex] = useState<number | null>(null);
+  const [activeBeat, setActiveBeat] = useState<number | null>(null);
+  const [phase, setPhase] = useState<PlaybackVisualEvent['phase']>('play');
+  const [audioStatus, setAudioStatus] = useState<AudioStatusEvent>({
+    message: '',
+    loading: false,
+    isError: false,
+  });
 
   const pattern = getPatternById(patternId);
   const instrument = INSTRUMENTS[instrumentId];
@@ -44,6 +77,145 @@ export default function App() {
     [bars, bpm],
   );
 
+  const engineRef = useRef<JazzAudioEngine | null>(null);
+
+  const handleVisualEvent = useCallback((ev: PlaybackVisualEvent) => {
+    if (ev.type === 'stop') {
+      setIsPlaying(false);
+      setActiveBarIndex(null);
+      setActiveNoteIndex(null);
+      setActiveBeat(null);
+      setPhase('play');
+      return;
+    }
+    if (ev.type === 'countin') {
+      setActiveBarIndex(null);
+      setActiveNoteIndex(null);
+      setActiveBeat(ev.beatNumber);
+      setPhase('countin');
+      return;
+    }
+    if (ev.type === 'note') {
+      setActiveBarIndex(ev.barIndex);
+      setActiveNoteIndex(ev.globalNoteIndex);
+      setActiveBeat(ev.beatNumber);
+      setPhase(ev.phase);
+    }
+  }, []);
+
+  useEffect(() => {
+    const engine = new JazzAudioEngine(
+      {
+        bpm,
+        swingRatio,
+        instrumentId,
+        loopAll,
+        loopKey,
+        countIn,
+        reverbOn,
+        callAndResponse,
+        useSynthOnly,
+      },
+      handleVisualEvent,
+      setAudioStatus,
+    );
+    engineRef.current = engine;
+    return () => {
+      engine.dispose();
+      engineRef.current = null;
+    };
+    // Initialize engine once on mount; config updates flow via updateConfig below.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [handleVisualEvent]);
+
+  useEffect(() => {
+    engineRef.current?.setBars(bars);
+  }, [bars]);
+
+  useEffect(() => {
+    engineRef.current?.updateConfig({
+      bpm,
+      swingRatio,
+      instrumentId,
+      loopAll,
+      loopKey,
+      countIn,
+      reverbOn,
+      callAndResponse,
+      useSynthOnly,
+    });
+  }, [bpm, swingRatio, instrumentId, loopAll, loopKey, countIn, reverbOn, callAndResponse, useSynthOnly]);
+
+  useEffect(() => {
+    engineRef.current?.setSelectedBar(selectedBar);
+  }, [selectedBar]);
+
+  useEffect(() => {
+    engineRef.current?.setMixer(mixer);
+  }, [mixer]);
+
+  const startPlayback = useCallback(
+    async (startBar: number, withCountIn: boolean) => {
+      const engine = engineRef.current;
+      if (!engine) return;
+      setIsBusy(true);
+      setIsPlaying(true);
+      try {
+        await engine.start(startBar, withCountIn);
+      } finally {
+        setIsBusy(false);
+      }
+    },
+    [],
+  );
+
+  const stopPlayback = useCallback(() => {
+    engineRef.current?.stop(true);
+  }, []);
+
+  const handleTogglePlay = useCallback(() => {
+    if (isPlaying) {
+      stopPlayback();
+    } else {
+      void startPlayback(loopKey ? selectedBar : 0, countIn);
+    }
+  }, [isPlaying, stopPlayback, startPlayback, loopKey, selectedBar, countIn]);
+
+  // Spacebar toggles Play / Stop
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      const tag = (e.target as HTMLElement | null)?.tagName ?? '';
+      if (e.code === 'Space' && !['INPUT', 'TEXTAREA', 'SELECT', 'BUTTON'].includes(tag)) {
+        e.preventDefault();
+        handleTogglePlay();
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [handleTogglePlay]);
+
+  const handleChangeBpm = useCallback((next: number) => {
+    setBpm(Math.max(40, Math.min(200, Math.round(next))));
+  }, []);
+
+  const handleSelectBar = useCallback(
+    (barIdx: number) => {
+      setSelectedBar(barIdx);
+      engineRef.current?.setSelectedBar(barIdx);
+      void startPlayback(barIdx, false);
+    },
+    [startPlayback],
+  );
+
+  const activeBar = bars[activeBarIndex ?? selectedBar] ?? bars[0];
+  const beatLabels = useMemo(() => {
+    if (phase === 'countin') return ['1', '2', '3', '4'];
+    if (activeBar.notes.length === 4) {
+      return activeBar.notes.map((n) => n.degreeLabel);
+    }
+    return ['1', '2', '3', '4'];
+  }, [activeBar, phase]);
+
   return (
     <main className="sheet">
       <header className="sheet-header">
@@ -53,23 +225,73 @@ export default function App() {
           <p className="meta">
             {pattern.subtitle} — <b>{KEY_ORDER_LABELS[keyOrder]}</b> · Written for{' '}
             <b>{instrument.label}</b>
+            {instrument.transpositionSemitones !== 0 && (
+              <> (backing transposed to matching concert key)</>
+            )}
           </p>
         </div>
       </header>
 
+      <TransportBar
+        isPlaying={isPlaying}
+        isBusy={isBusy}
+        bpm={bpm}
+        instrumentId={instrumentId}
+        loopAll={loopAll}
+        loopKey={loopKey}
+        countIn={countIn}
+        callAndResponse={callAndResponse}
+        reverbOn={reverbOn}
+        useSynthOnly={useSynthOnly}
+        showMixer={showMixer}
+        saxMuted={mixer.sax.muted}
+        statusChord={activeBar.writtenChordLabel}
+        statusConcertChord={activeBar.concertChordLabel}
+        showConcertChord={instrument.transpositionSemitones !== 0}
+        activeBeat={activeBeat}
+        phase={phase}
+        beatLabels={beatLabels}
+        audioStatus={audioStatus}
+        onTogglePlay={handleTogglePlay}
+        onChangeBpm={handleChangeBpm}
+        onChangeInstrument={setInstrumentId}
+        onToggleLoopAll={() => {
+          setLoopAll((v) => {
+            if (!v) setLoopKey(false);
+            return !v;
+          });
+        }}
+        onToggleLoopKey={() => {
+          setLoopKey((v) => {
+            if (!v) setLoopAll(false);
+            return !v;
+          });
+        }}
+        onToggleCountIn={() => setCountIn((v) => !v)}
+        onToggleCallAndResponse={() => setCallAndResponse((v) => !v)}
+        onToggleReverb={() => setReverbOn((v) => !v)}
+        onToggleSynthOnly={() => setUseSynthOnly((v) => !v)}
+        onToggleMixer={() => setShowMixer((v) => !v)}
+        onTogglePlayAlong={() =>
+          setMixer((m) => ({ ...m, sax: { ...m.sax, muted: !m.sax.muted } }))
+        }
+      />
+
+      {showMixer && <MixerPanel mixer={mixer} onChangeMixer={setMixer} />}
+
       <ScoreSheet
         abc={abc}
-        activeNoteIndex={null}
+        activeNoteIndex={activeNoteIndex}
         ariaLabel={`${pattern.name} notation in all 12 keys`}
       />
 
       <KeyGrid
         bars={bars}
-        activeBarIndex={null}
+        activeBarIndex={activeBarIndex}
         selectedBarIndex={selectedBar}
-        loopKey={false}
+        loopKey={loopKey}
         showConcertChord={instrument.transpositionSemitones !== 0}
-        onSelectBar={setSelectedBar}
+        onSelectBar={handleSelectBar}
       />
 
       <p className="tip">{pattern.practiceTip}</p>
