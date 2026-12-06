@@ -1,0 +1,16 @@
+{
+  "name": "MusicTools — Sax & Jazz Practice Studio",
+  "short_name": "MusicTools",
+  "description": "12-key saxophone drill studio with jazz backing, horn transposition, and Just Intonation pitch graph.",
+  "start_url": "./",
+  "display": "standalone",
+  "background_color": "#fbfaf7",
+  "theme_color": "#8a3b2e",
+  "icons": [
+    {
+      "src": "./favicon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml"
+    }
+  ]
+}

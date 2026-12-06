@@ -1,7 +1,8 @@
-import react from '@vitejs/plugin-react'
-import { defineConfig } from 'vite'
+import react from '@vitejs/plugin-react';
+import { defineConfig } from 'vite';
 
-// https://vite.dev/config/
+// Relative base works identically on GitHub Pages (/MusicTools/), custom domains, and local dev.
 export default defineConfig({
+  base: './',
   plugins: [react()],
-})
+});

@@ -18,3 +18,11 @@ npm test         # Run Vitest unit tests
 npm run lint     # Run oxlint
 npm run build    # Type-check and build production bundle
 ```
+
+## GitHub Pages Deployment
+
+Pushes to `main` or `setup/environment` automatically run tests, lint, build, and deploy to GitHub Pages via [`.github/workflows/deploy-pages.yml`](.github/workflows/deploy-pages.yml).
+
+1. In GitHub repo **Settings → Pages**, set **Source** to **GitHub Actions**.
+2. Once deployed, open `https://liptonjumboteabag.github.io/MusicTools/` on your laptop, phone, or iPad (HTTPS enables live microphone intonation tracking, and you can use **Add to Home Screen** for full-screen music-stand use).
+
