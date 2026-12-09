@@ -1,90 +1,80 @@
 import type { AudioStatusEvent } from '../audio/jazzEngine';
-import { INSTRUMENT_LIST, type InstrumentId } from '../music/transposition';
+
+export type LoopMode = 'off' | 'all' | 'key';
 
 interface TransportBarProps {
   isPlaying: boolean;
   isBusy: boolean;
   bpm: number;
-  instrumentId: InstrumentId;
-  loopAll: boolean;
-  loopKey: boolean;
-  countIn: boolean;
-  callAndResponse: boolean;
-  reverbOn: boolean;
-  useSynthOnly: boolean;
-  showMixer: boolean;
+  loopMode: LoopMode;
   saxMuted: boolean;
+  showTuner: boolean;
+  showMixer: boolean;
   statusChord: string;
-  statusConcertChord: string;
-  showConcertChord: boolean;
   activeBeat: number | null;
   phase: 'countin' | 'call' | 'response' | 'play';
   beatLabels: string[];
   audioStatus: AudioStatusEvent;
   onTogglePlay: () => void;
   onChangeBpm: (bpm: number) => void;
-  onChangeInstrument: (id: InstrumentId) => void;
-  onToggleLoopAll: () => void;
-  onToggleLoopKey: () => void;
-  onToggleCountIn: () => void;
-  onToggleCallAndResponse: () => void;
-  onToggleReverb: () => void;
-  onToggleSynthOnly: () => void;
-  onToggleMixer: () => void;
+  onCycleLoop: () => void;
   onTogglePlayAlong: () => void;
+  onToggleTuner: () => void;
+  onToggleMixer: () => void;
 }
 
 export function TransportBar({
   isPlaying,
   isBusy,
   bpm,
-  instrumentId,
-  loopAll,
-  loopKey,
-  countIn,
-  callAndResponse,
-  reverbOn,
-  useSynthOnly,
-  showMixer,
+  loopMode,
   saxMuted,
+  showTuner,
+  showMixer,
   statusChord,
-  statusConcertChord,
-  showConcertChord,
   activeBeat,
   phase,
   beatLabels,
   audioStatus,
   onTogglePlay,
   onChangeBpm,
-  onChangeInstrument,
-  onToggleLoopAll,
-  onToggleLoopKey,
-  onToggleCountIn,
-  onToggleCallAndResponse,
-  onToggleReverb,
-  onToggleSynthOnly,
-  onToggleMixer,
+  onCycleLoop,
   onTogglePlayAlong,
+  onToggleTuner,
+  onToggleMixer,
 }: TransportBarProps) {
   const phaseLabel =
     phase === 'countin'
       ? 'In…'
       : phase === 'response'
-        ? 'Your Turn'
-        : phase === 'call' && callAndResponse && isPlaying
-          ? 'Listen'
-          : null;
+        ? 'You'
+        : null;
+
+  const loopLabel =
+    loopMode === 'key' ? 'Loop Key' : loopMode === 'all' ? 'Loop All' : 'Loop';
 
   return (
-    <section className="panel no-print" aria-label="Playback controls">
-      <div className="panel-row">
+    <>
+      {audioStatus.message && (
+        <div
+          id="audio-notice"
+          className={`dock-notice${audioStatus.isError ? ' is-error' : ''}`}
+          role="status"
+          aria-live="polite"
+        >
+          {audioStatus.loading && <span className="spinner" aria-hidden="true" />}
+          <span>{audioStatus.message}</span>
+        </div>
+      )}
+
+      <div className="dock-bar" aria-label="Playback controls">
         <button
           type="button"
           id="play-btn"
           className="btn-play"
           aria-pressed={isPlaying}
           disabled={isBusy}
-          title="Play or Stop (Spacebar)"
+          title="Play / Stop (Spacebar)"
           onClick={onTogglePlay}
         >
           {isPlaying ? (
@@ -99,8 +89,7 @@ export function TransportBar({
           <span>{isPlaying ? 'Stop' : 'Play'}</span>
         </button>
 
-        <div className="tempo-group">
-          <span className="field-label">Tempo</span>
+        <div className="tempo-cluster">
           <button
             type="button"
             id="tempo-down"
@@ -108,7 +97,7 @@ export function TransportBar({
             aria-label="Decrease tempo by 2 BPM"
             onClick={() => onChangeBpm(bpm - 2)}
           >
-            −2
+            −
           </button>
           <input
             type="range"
@@ -128,24 +117,16 @@ export function TransportBar({
             aria-label="Increase tempo by 2 BPM"
             onClick={() => onChangeBpm(bpm + 2)}
           >
-            +2
+            +
           </button>
-          <span className="mono-readout" id="tempo-value" style={{ minWidth: 66, textAlign: 'right' }}>
+          <span className="mono-readout" id="tempo-value" style={{ minWidth: 58, textAlign: 'right' }}>
             {bpm} BPM
           </span>
         </div>
 
-        <div className="status-pill" aria-live="polite">
-          <span>
-            <span className="status-chord" id="status-chord">
-              {phaseLabel ?? statusChord}
-            </span>
-            {showConcertChord && !phaseLabel && (
-              <span className="status-concert" title="Sounding concert chord">
-                {' '}
-                ({statusConcertChord})
-              </span>
-            )}
+        <div className="beat-strip" aria-live="polite">
+          <span className="beat-chord" id="status-chord">
+            {phaseLabel ?? statusChord}
           </span>
           <div className="beat-dots" id="beat-dots">
             {beatLabels.map((lbl, idx) => (
@@ -160,106 +141,42 @@ export function TransportBar({
             ))}
           </div>
         </div>
-      </div>
 
-      <div className="panel-row panel-row--divider">
-        <div className="controls-cluster">
-          <label className="inline-field">
-            <span className="field-label">Horn</span>
-            <select
-              id="instrument-select"
-              className="select-input"
-              value={instrumentId}
-              onChange={(e) => onChangeInstrument(e.target.value as InstrumentId)}
-            >
-              {INSTRUMENT_LIST.map((inst) => (
-                <option key={inst.id} value={inst.id}>
-                  {inst.label}
-                </option>
-              ))}
-            </select>
-          </label>
+        <div className="dock-actions">
+          <button
+            type="button"
+            id="loop-cycle-btn"
+            className="toggle-chip"
+            aria-pressed={loopMode !== 'off'}
+            title="Cycle Loop: Off → Loop All → Loop Key"
+            onClick={onCycleLoop}
+          >
+            <span className="dot" />
+            {loopLabel}
+          </button>
 
           <button
             type="button"
             id="play-along-toggle"
             className="toggle-chip"
             aria-pressed={saxMuted}
-            title="Mute Guide Sax so you play over the rhythm section"
+            title="Mute Guide Sax (Play-Along)"
             onClick={onTogglePlayAlong}
           >
             <span className="dot" />
-            Play-Along (No Sax)
+            No Sax
           </button>
 
           <button
             type="button"
-            id="call-response-toggle"
-            className="toggle-chip"
-            aria-pressed={callAndResponse}
-            title="1 bar Guide Sax + Backing, then 1 bar Backing only for you to repeat"
-            onClick={onToggleCallAndResponse}
+            id="toggle-tuner-btn"
+            className="toggle-chip is-green"
+            aria-pressed={showTuner}
+            title="Toggle Live Pitch & Intonation Graph"
+            onClick={onToggleTuner}
           >
             <span className="dot" />
-            Call &amp; Response
-          </button>
-
-          <button
-            type="button"
-            id="loop-all-toggle"
-            className="toggle-chip"
-            aria-pressed={loopAll}
-            onClick={onToggleLoopAll}
-          >
-            <span className="dot" />
-            Loop All
-          </button>
-
-          <button
-            type="button"
-            id="loop-key-toggle"
-            className="toggle-chip"
-            aria-pressed={loopKey}
-            onClick={onToggleLoopKey}
-          >
-            <span className="dot" />
-            Loop Key
-          </button>
-
-          <button
-            type="button"
-            id="countin-toggle"
-            className="toggle-chip"
-            aria-pressed={countIn}
-            onClick={onToggleCountIn}
-          >
-            <span className="dot" />
-            Count-in
-          </button>
-        </div>
-
-        <div className="controls-cluster">
-          <button
-            type="button"
-            id="reverb-toggle"
-            className="toggle-chip"
-            aria-pressed={reverbOn}
-            onClick={onToggleReverb}
-          >
-            <span className="dot" />
-            Room Reverb
-          </button>
-
-          <button
-            type="button"
-            id="synth-toggle"
-            className="toggle-chip"
-            aria-pressed={useSynthOnly}
-            title="Switch between MusyngKite studio SoundFonts and instant offline Web Audio synth"
-            onClick={onToggleSynthOnly}
-          >
-            <span className="dot" />
-            Instant Synth
+            Mic
           </button>
 
           <button
@@ -267,6 +184,7 @@ export function TransportBar({
             id="mixer-toggle"
             className="toggle-chip"
             aria-pressed={showMixer}
+            title="Band Mixer"
             onClick={onToggleMixer}
           >
             <span className="dot" />
@@ -274,18 +192,6 @@ export function TransportBar({
           </button>
         </div>
       </div>
-
-      {audioStatus.message && (
-        <div
-          id="audio-notice"
-          className={`audio-notice${audioStatus.isError ? ' is-error' : ''}`}
-          role="status"
-          aria-live="polite"
-        >
-          {audioStatus.loading && <span className="spinner" aria-hidden="true" />}
-          <span>{audioStatus.message}</span>
-        </div>
-      )}
-    </section>
+    </>
   );
 }

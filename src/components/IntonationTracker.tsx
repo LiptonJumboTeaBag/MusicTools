@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { detectPitchYin } from '../audio/pitchDetector';
+import { startMicSession, type MicSession } from '../audio/micInput';
 import type { DrillBar, DrillNote } from '../music/drills';
 import { spellMidi } from '../music/theory';
 import { concertToWrittenMidi, INSTRUMENTS, type InstrumentId } from '../music/transposition';
@@ -16,8 +16,6 @@ import {
 interface PitchSample {
   timeMs: number;
   centsVsTarget: number | null;
-  centsVsEt: number | null;
-  hz: number | null;
 }
 
 interface LiveReadout {
@@ -27,6 +25,8 @@ interface LiveReadout {
   centsVsTarget: number;
   centsVsEt: number;
   inTune: boolean;
+  ratioLabel: string;
+  pureOffset: number;
 }
 
 interface IntonationTrackerProps {
@@ -34,7 +34,9 @@ interface IntonationTrackerProps {
   targetNote: DrillNote;
   instrumentId: InstrumentId;
   tuning: TuningConfig;
+  isPlaying: boolean;
   waitMode: boolean;
+  autoStartMic?: boolean;
   onChangeTuning: (next: TuningConfig) => void;
   onToggleWaitMode: () => void;
   onHearTarget: (concertMidi: number, detuneCents: number) => void;
@@ -42,7 +44,7 @@ interface IntonationTrackerProps {
   onSelectTargetNote?: (globalNoteIndex: number) => void;
 }
 
-const WINDOW_MS = 6000;
+const WINDOW_MS = 5500;
 const MAX_CENTS_AXIS = 50;
 const HOLD_MS_FOR_WAIT_MODE = 260;
 
@@ -57,6 +59,7 @@ export function IntonationTracker({
   targetNote,
   instrumentId,
   tuning,
+  isPlaying,
   waitMode,
   onChangeTuning,
   onToggleWaitMode,
@@ -65,34 +68,38 @@ export function IntonationTracker({
   onSelectTargetNote,
 }: IntonationTrackerProps) {
   const [micActive, setMicActive] = useState(false);
+  const [micLabel, setMicLabel] = useState<string>('');
   const [demoActive, setDemoActive] = useState(false);
+  const [lockToTarget, setLockToTarget] = useState(false);
   const [micError, setMicError] = useState<string | null>(null);
   const [readout, setReadout] = useState<LiveReadout | null>(null);
-  const [holdProgress, setHoldProgress] = useState(0);
+  const [rmsPct, setRmsPct] = useState(0);
 
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const samplesRef = useRef<PitchSample[]>([]);
   const rafRef = useRef<number | null>(null);
-  const micCtxRef = useRef<AudioContext | null>(null);
-  const streamRef = useRef<MediaStream | null>(null);
-  const analyserRef = useRef<AnalyserNode | null>(null);
-  const timeBufferRef = useRef<Float32Array<ArrayBuffer> | null>(null);
-
+  const micRef = useRef<MicSession | null>(null);
   const holdStartRef = useRef<number | null>(null);
   const lastTriggeredNoteRef = useRef<number | null>(null);
+  const activePureOffsetRef = useRef<number>(0);
+  const activeRatioRef = useRef<string>('1:1');
 
   const targetInfo = useMemo(
     () => getTargetPitchInfo(targetNote.concertMidi, targetNote.semitoneFromRoot, tuning),
     [targetNote.concertMidi, targetNote.semitoneFromRoot, tuning],
   );
 
-  // Keep latest target/tuning values in refs for the 60fps animation loop
+  // Lock to target automatically during Playback or Wait Mode; Auto-track nearest note when idle
+  const effectiveLock = lockToTarget || isPlaying || waitMode;
+
   const latestRef = useRef({
+    activeBar,
     targetInfo,
     targetNote,
     tuning,
     instrumentId,
     waitMode,
+    effectiveLock,
     demoActive,
     micActive,
     onNoteInTuneHold,
@@ -100,76 +107,73 @@ export function IntonationTracker({
 
   useEffect(() => {
     latestRef.current = {
+      activeBar,
       targetInfo,
       targetNote,
       tuning,
       instrumentId,
       waitMode,
+      effectiveLock,
       demoActive,
       micActive,
       onNoteInTuneHold,
     };
-  }, [targetInfo, targetNote, tuning, instrumentId, waitMode, demoActive, micActive, onNoteInTuneHold]);
+  }, [
+    activeBar,
+    targetInfo,
+    targetNote,
+    tuning,
+    instrumentId,
+    waitMode,
+    effectiveLock,
+    demoActive,
+    micActive,
+    onNoteInTuneHold,
+  ]);
 
-  // Reset hold tracker whenever target note changes
   useEffect(() => {
     holdStartRef.current = null;
     lastTriggeredNoteRef.current = null;
   }, [targetNote.globalIndex]);
 
   const stopMic = useCallback(() => {
-    if (streamRef.current) {
-      streamRef.current.getTracks().forEach((t) => t.stop());
-      streamRef.current = null;
+    if (micRef.current) {
+      micRef.current.stop();
+      micRef.current = null;
     }
-    if (micCtxRef.current) {
-      void micCtxRef.current.close();
-      micCtxRef.current = null;
-    }
-    analyserRef.current = null;
-    timeBufferRef.current = null;
     setMicActive(false);
+    setMicLabel('');
+    setRmsPct(0);
   }, []);
 
   const startMic = useCallback(async () => {
     setMicError(null);
     setDemoActive(false);
     try {
-      const stream = await navigator.mediaDevices.getUserMedia({
-        audio: {
-          echoCancellation: false,
-          noiseSuppression: false,
-          autoGainControl: false,
-        },
-      });
-      const AudioCtx =
-        window.AudioContext ||
-        (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
-      const ctx = new AudioCtx();
-      const source = ctx.createMediaStreamSource(stream);
-      const analyser = ctx.createAnalyser();
-      analyser.fftSize = 4096;
-      source.connect(analyser);
-
-      streamRef.current = stream;
-      micCtxRef.current = ctx;
-      analyserRef.current = analyser;
-      timeBufferRef.current = new Float32Array(new ArrayBuffer(analyser.fftSize * 4));
+      const session = await startMicSession();
+      micRef.current = session;
+      setMicLabel(session.deviceLabel);
       setMicActive(true);
-    } catch {
-      setMicError('Microphone access denied or unavailable. Try "Demo Horn" to preview the pitch graph.');
+    } catch (err) {
+      const msg =
+        err instanceof DOMException && err.name === 'NotAllowedError'
+          ? 'Mic permission blocked in browser settings.'
+          : 'Mic unavailable — try Demo or check browser mic permissions.';
+      setMicError(msg);
       setMicActive(false);
     }
   }, []);
 
   useEffect(() => {
     return () => {
-      stopMic();
+      if (micRef.current) {
+        micRef.current.stop();
+        micRef.current = null;
+      }
       if (rafRef.current !== null) cancelAnimationFrame(rafRef.current);
     };
-  }, [stopMic]);
+  }, []);
 
-  // Draw & sample loop
   useEffect(() => {
     let lastUiUpdate = 0;
 
@@ -180,8 +184,8 @@ export function IntonationTracker({
       if (!ctx) return;
 
       const dpr = window.devicePixelRatio || 1;
-      const cssWidth = canvas.clientWidth || 720;
-      const cssHeight = canvas.clientHeight || 176;
+      const cssWidth = canvas.clientWidth || 640;
+      const cssHeight = canvas.clientHeight || 118;
       const targetW = Math.round(cssWidth * dpr);
       const targetH = Math.round(cssHeight * dpr);
       if (canvas.width !== targetW || canvas.height !== targetH) {
@@ -192,10 +196,10 @@ export function IntonationTracker({
       ctx.save();
       ctx.scale(dpr, dpr);
 
-      const padLeft = 46;
-      const padRight = 14;
-      const padTop = 14;
-      const padBottom = 18;
+      const padLeft = 38;
+      const padRight = 10;
+      const padTop = 10;
+      const padBottom = 12;
       const plotW = cssWidth - padLeft - padRight;
       const plotH = cssHeight - padTop - padBottom;
 
@@ -204,83 +208,78 @@ export function IntonationTracker({
         return padTop + ((MAX_CENTS_AXIS - clamped) / (2 * MAX_CENTS_AXIS)) * plotH;
       };
 
-      const { targetInfo: tInfo, tuning: tCfg } = latestRef.current;
+      const { tuning: tCfg } = latestRef.current;
       const system = TUNING_SYSTEMS[tCfg.systemId];
+      const pureOffset = activePureOffsetRef.current;
+      const ratioLabel = activeRatioRef.current;
 
-      // Paper background
       ctx.fillStyle = '#fbfaf7';
       ctx.fillRect(0, 0, cssWidth, cssHeight);
 
-      // In-tune green tolerance band around 0¢
+      // Green in-tune tolerance corridor
       const yTopBand = centsToY(tCfg.toleranceCents);
       const yBotBand = centsToY(-tCfg.toleranceCents);
-      ctx.fillStyle = 'rgba(45, 106, 79, 0.11)';
+      ctx.fillStyle = 'rgba(45, 106, 79, 0.12)';
       ctx.fillRect(padLeft, yTopBand, plotW, yBotBand - yTopBand);
 
-      // Horizontal gridlines & labels
+      // Grid lines
       ctx.font = '500 10px "IBM Plex Mono", monospace';
       ctx.textAlign = 'right';
       ctx.textBaseline = 'middle';
       for (const tick of [-40, -20, 0, 20, 40]) {
         const y = centsToY(tick);
-        ctx.strokeStyle = tick === 0 ? '#2d6a4f' : '#e4e0d7';
+        ctx.strokeStyle = tick === 0 ? '#2d6a4f' : '#e6e1d7';
         ctx.lineWidth = tick === 0 ? 1.5 : 1;
         ctx.beginPath();
         ctx.moveTo(padLeft, y);
         ctx.lineTo(padLeft + plotW, y);
         ctx.stroke();
 
-        ctx.fillStyle = tick === 0 ? '#2d6a4f' : '#7b8090';
-        const label = tick === 0 ? '0¢' : `${tick > 0 ? '+' : '−'}${Math.abs(tick)}¢`;
-        ctx.fillText(label, padLeft - 6, y);
-      }
-
-      // Dashed 12-TET equal-temperament reference line when non-standard tuning shifts target
-      if (Math.abs(tInfo.pureOffsetFromEtCents) >= 0.4) {
-        // Because graph 0¢ = active pure target, 12-TET sits at -pureOffsetFromEtCents
-        const etLineCents = -tInfo.pureOffsetFromEtCents;
-        if (Math.abs(etLineCents) <= MAX_CENTS_AXIS) {
-          const yEt = centsToY(etLineCents);
-          ctx.save();
-          ctx.strokeStyle = '#3c5c8a';
-          ctx.lineWidth = 1.25;
-          ctx.setLineDash([5, 4]);
-          ctx.beginPath();
-          ctx.moveTo(padLeft, yEt);
-          ctx.lineTo(padLeft + plotW, yEt);
-          ctx.stroke();
-          ctx.restore();
-
-          ctx.fillStyle = '#3c5c8a';
-          ctx.textAlign = 'right';
-          ctx.textBaseline = etLineCents > 0 ? 'bottom' : 'top';
-          ctx.fillText(
-            `12-TET (${formatSignedCents(etLineCents)})`,
-            padLeft + plotW - 4,
-            yEt + (etLineCents > 0 ? -3 : 3),
-          );
+        if (tick === 0 || Math.abs(tick) === 40) {
+          ctx.fillStyle = tick === 0 ? '#2d6a4f' : '#7b8090';
+          const label = tick === 0 ? '0¢' : `${tick > 0 ? '+' : '−'}${Math.abs(tick)}`;
+          ctx.fillText(label, padLeft - 5, y);
         }
       }
 
-      // Label active tuning target line
+      // Dashed 12-TET reference line when active tuning differs from equal temperament
+      if (Math.abs(pureOffset) >= 0.4 && Math.abs(pureOffset) <= MAX_CENTS_AXIS) {
+        const etCents = -pureOffset;
+        const yEt = centsToY(etCents);
+        ctx.save();
+        ctx.strokeStyle = '#3c5c8a';
+        ctx.lineWidth = 1.25;
+        ctx.setLineDash([4, 4]);
+        ctx.beginPath();
+        ctx.moveTo(padLeft, yEt);
+        ctx.lineTo(padLeft + plotW, yEt);
+        ctx.stroke();
+        ctx.restore();
+
+        ctx.fillStyle = '#3c5c8a';
+        ctx.textAlign = 'right';
+        ctx.textBaseline = etCents > 0 ? 'bottom' : 'top';
+        ctx.fillText(
+          `12-TET ${formatSignedCents(etCents)}`,
+          padLeft + plotW - 4,
+          yEt + (etCents > 0 ? -2 : 2),
+        );
+      }
+
+      // Active tuning label on 0¢ line
       ctx.fillStyle = '#2d6a4f';
       ctx.textAlign = 'left';
       ctx.textBaseline = 'bottom';
-      ctx.fillText(
-        `Target: ${system.shortName} (${tInfo.ratioLabel})`,
-        padLeft + 6,
-        centsToY(0) - 3,
-      );
+      ctx.fillText(`${system.shortName} · ${ratioLabel}`, padLeft + 5, centsToY(0) - 2);
 
-      // Pitch trace
+      // Pitch trajectory
       const samples = samplesRef.current;
-      let lastPoint: { x: number; y: number; color: string } | null = null;
-
+      let lastPt: { x: number; y: number; color: string } | null = null;
       for (let i = 1; i < samples.length; i++) {
         const prev = samples[i - 1];
         const cur = samples[i];
         if (prev.centsVsTarget === null || cur.centsVsTarget === null) continue;
-        if (cur.timeMs - prev.timeMs > 220) continue;
+        if (cur.timeMs - prev.timeMs > 240) continue;
 
         const x0 = padLeft + ((prev.timeMs - (nowMs - WINDOW_MS)) / WINDOW_MS) * plotW;
         const x1 = padLeft + ((cur.timeMs - (nowMs - WINDOW_MS)) / WINDOW_MS) * plotW;
@@ -304,27 +303,17 @@ export function IntonationTracker({
         ctx.lineTo(x1, y1);
         ctx.stroke();
 
-        lastPoint = { x: x1, y: y1, color };
+        lastPt = { x: x1, y: y1, color };
       }
 
-      if (lastPoint) {
-        ctx.fillStyle = lastPoint.color;
+      if (lastPt) {
+        ctx.fillStyle = lastPt.color;
         ctx.beginPath();
-        ctx.arc(lastPoint.x, lastPoint.y, 4.5, 0, Math.PI * 2);
+        ctx.arc(lastPt.x, lastPt.y, 4, 0, Math.PI * 2);
         ctx.fill();
         ctx.strokeStyle = '#fbfaf7';
-        ctx.lineWidth = 1.5;
+        ctx.lineWidth = 1.4;
         ctx.stroke();
-      } else if (!latestRef.current.micActive && !latestRef.current.demoActive) {
-        ctx.fillStyle = '#7b8090';
-        ctx.textAlign = 'center';
-        ctx.textBaseline = 'middle';
-        ctx.font = '400 12px "IBM Plex Sans", sans-serif';
-        ctx.fillText(
-          'Enable Microphone or Demo Horn to plot live intonation against the active tuning system',
-          padLeft + plotW / 2,
-          padTop + plotH / 2 + 24,
-        );
       }
 
       ctx.restore();
@@ -333,64 +322,64 @@ export function IntonationTracker({
     const tick = (nowMs: number) => {
       const state = latestRef.current;
       let detectedHz: number | null = null;
+      let rms = 0;
 
-      if (state.micActive && analyserRef.current && timeBufferRef.current && micCtxRef.current) {
-        analyserRef.current.getFloatTimeDomainData(timeBufferRef.current);
-        const res = detectPitchYin(timeBufferRef.current, micCtxRef.current.sampleRate, {
-          minRms: 0.012,
-          threshold: 0.16,
-        });
-        if (res && res.clarity > 0.78) {
-          detectedHz = res.frequencyHz;
+      if (state.micActive && micRef.current) {
+        const polled = micRef.current.poll();
+        rms = polled.rms;
+        if (polled.pitch) {
+          detectedHz = polled.pitch.frequencyHz;
         }
       } else if (state.demoActive) {
-        // Realistic demo sax pitch: slowly glides from 12-TET into the pure target with gentle 5Hz vibrato
         const tSec = nowMs / 1000;
-        const vibrato = Math.sin(tSec * 2 * Math.PI * 5.0) * 3.8;
-        const slowDrift = Math.sin(tSec * 0.65) * 6.5;
-        const cents = vibrato + slowDrift;
-        detectedHz = state.targetInfo.targetHz * Math.pow(2, cents / 1200);
+        const vibrato = Math.sin(tSec * 2 * Math.PI * 5.0) * 3.6;
+        const drift = Math.sin(tSec * 0.65) * 6.0;
+        detectedHz = state.targetInfo.targetHz * Math.pow(2, (vibrato + drift) / 1200);
+        rms = 0.08 + Math.abs(Math.sin(tSec * 2)) * 0.04;
       }
 
       if (detectedHz !== null) {
-        const centsVsTarget = centsBetween(detectedHz, state.targetInfo.targetHz);
-        const centsVsEt = centsBetween(detectedHz, state.targetInfo.etHz);
-        const inTune = Math.abs(centsVsTarget) <= state.tuning.toleranceCents;
+        const nearestConcertMidi = Math.round(69 + 12 * Math.log2(detectedHz / state.tuning.a4Hz));
+        const nearestWrittenMidi = concertToWrittenMidi(nearestConcertMidi, state.instrumentId);
 
-        samplesRef.current.push({
-          timeMs: nowMs,
-          centsVsTarget,
-          centsVsEt,
-          hz: detectedHz,
-        });
-
-        // Wait mode sustain detection
-        if (state.waitMode && inTune) {
-          if (holdStartRef.current === null) {
-            holdStartRef.current = nowMs;
-          }
-          const elapsed = nowMs - holdStartRef.current;
-          if (nowMs - lastUiUpdate > 50) {
-            setHoldProgress(Math.min(1, elapsed / HOLD_MS_FOR_WAIT_MODE));
-          }
-          if (
-            elapsed >= HOLD_MS_FOR_WAIT_MODE &&
-            lastTriggeredNoteRef.current !== state.targetNote.globalIndex
-          ) {
-            lastTriggeredNoteRef.current = state.targetNote.globalIndex;
-            state.onNoteInTuneHold(state.targetNote.globalIndex);
-          }
-        } else {
-          holdStartRef.current = null;
-          if (nowMs - lastUiUpdate > 50) setHoldProgress(0);
+        // In Auto mode (when idle), measure against the nearest played note's pure interval
+        // relative to the active bar root so ANY played note tracks smoothly in the graph center.
+        let refInfo = state.targetInfo;
+        if (!state.effectiveLock) {
+          const semiAboveBarRoot =
+            (((nearestConcertMidi - state.activeBar.rootConcertMidi) % 12) + 12) % 12;
+          refInfo = getTargetPitchInfo(nearestConcertMidi, semiAboveBarRoot, state.tuning);
         }
 
-        if (nowMs - lastUiUpdate > 60) {
+        activePureOffsetRef.current = refInfo.pureOffsetFromEtCents;
+        activeRatioRef.current = refInfo.ratioLabel;
+
+        const centsVsTarget = centsBetween(detectedHz, refInfo.targetHz);
+        const centsVsEt = centsBetween(detectedHz, refInfo.etHz);
+        const inTune = Math.abs(centsVsTarget) <= state.tuning.toleranceCents;
+
+        samplesRef.current.push({ timeMs: nowMs, centsVsTarget });
+
+        // Wait mode sustain check (always checked against the exact score target note)
+        if (state.waitMode) {
+          const targetCents = centsBetween(detectedHz, state.targetInfo.targetHz);
+          if (Math.abs(targetCents) <= state.tuning.toleranceCents) {
+            if (holdStartRef.current === null) holdStartRef.current = nowMs;
+            if (
+              nowMs - holdStartRef.current >= HOLD_MS_FOR_WAIT_MODE &&
+              lastTriggeredNoteRef.current !== state.targetNote.globalIndex
+            ) {
+              lastTriggeredNoteRef.current = state.targetNote.globalIndex;
+              state.onNoteInTuneHold(state.targetNote.globalIndex);
+            }
+          } else {
+            holdStartRef.current = null;
+          }
+        }
+
+        if (nowMs - lastUiUpdate > 65) {
           lastUiUpdate = nowMs;
-          const nearestConcertMidi = Math.round(
-            69 + 12 * Math.log2(detectedHz / state.tuning.a4Hz),
-          );
-          const nearestWrittenMidi = concertToWrittenMidi(nearestConcertMidi, state.instrumentId);
+          setRmsPct(Math.min(100, Math.round(Math.sqrt(rms) * 260)));
           setReadout({
             hz: detectedHz,
             concertName: spellMidi(nearestConcertMidi, true).nameWithOctave,
@@ -398,24 +387,24 @@ export function IntonationTracker({
             centsVsTarget,
             centsVsEt,
             inTune,
+            ratioLabel: refInfo.ratioLabel,
+            pureOffset: refInfo.pureOffsetFromEtCents,
           });
         }
       } else {
-        samplesRef.current.push({
-          timeMs: nowMs,
-          centsVsTarget: null,
-          centsVsEt: null,
-          hz: null,
-        });
+        activePureOffsetRef.current = state.targetInfo.pureOffsetFromEtCents;
+        activeRatioRef.current = state.targetInfo.ratioLabel;
+        samplesRef.current.push({ timeMs: nowMs, centsVsTarget: null });
         holdStartRef.current = null;
-        if (nowMs - lastUiUpdate > 160) {
+        if (nowMs - lastUiUpdate > 90) {
           lastUiUpdate = nowMs;
-          setReadout(null);
-          setHoldProgress(0);
+          setRmsPct(Math.min(100, Math.round(Math.sqrt(rms) * 260)));
+          if (rms < 0.003) {
+            setReadout(null);
+          }
         }
       }
 
-      // Prune samples older than window
       const cutoff = nowMs - WINDOW_MS - 300;
       while (samplesRef.current.length > 0 && samplesRef.current[0].timeMs < cutoff) {
         samplesRef.current.shift();
@@ -431,16 +420,13 @@ export function IntonationTracker({
     };
   }, []);
 
-  const currentSystem = TUNING_SYSTEMS[tuning.systemId];
   const instrument = INSTRUMENTS[instrumentId];
 
-  // Build unique scale degrees in the current bar for the clickable interval tuning strip
   const uniqueBarIntervals = useMemo(() => {
     const seen = new Set<number>();
     const list: Array<{
       globalIndex: number;
       degree: string;
-      name: string;
       semi: number;
       offset: number;
       ratio: string;
@@ -453,7 +439,6 @@ export function IntonationTracker({
       list.push({
         globalIndex: n.globalIndex,
         degree: n.degreeLabel,
-        name: n.name,
         semi: mod,
         offset: intervalOffsetFromEtCents(tuning.systemId, n.semitoneFromRoot),
         ratio: info.ratioLabel,
@@ -464,251 +449,211 @@ export function IntonationTracker({
 
   const deviationClass = !readout
     ? ''
-    : Math.abs(readout.centsVsTarget) <= tuning.toleranceCents
+    : readout.inTune
       ? 'is-good'
       : Math.abs(readout.centsVsTarget) <= 22
         ? 'is-warn'
         : 'is-off';
 
   return (
-    <section className="panel no-print" id="intonation-tracker" aria-label="Intonation tracker and pitch graph">
-      <div className="tuner-header">
-        <div>
-          <h2>Intonation Tracker &amp; Pitch Graph</h2>
-          <span className="tuner-stat-sub">{currentSystem.description}</span>
-        </div>
-
-        <div className="controls-cluster">
-          <button
-            type="button"
-            id="mic-toggle-btn"
-            className={`toggle-chip is-green`}
-            aria-pressed={micActive}
-            onClick={() => (micActive ? stopMic() : void startMic())}
-          >
-            <span className="dot" />
-            {micActive ? 'Stop Mic' : 'Start Mic'}
-          </button>
-
-          <button
-            type="button"
-            id="demo-horn-toggle"
-            className="toggle-chip"
-            aria-pressed={demoActive}
-            title="Simulate a live horn signal to preview the pitch graph and non-standard tuning reference"
-            onClick={() => {
-              if (!demoActive && micActive) stopMic();
-              setDemoActive((v) => !v);
-            }}
-          >
-            <span className="dot" />
-            Demo Horn
-          </button>
-
-          <button
-            type="button"
-            id="hear-target-btn"
-            className="btn-secondary"
-            title="Play the exact target note in the selected tuning system"
-            onClick={() => onHearTarget(targetNote.concertMidi, targetInfo.detuneFromA440Cents)}
-          >
-            Hear Target
-          </button>
-
-          <button
-            type="button"
-            id="wait-mode-toggle"
-            className="toggle-chip is-green"
-            aria-pressed={waitMode}
-            title="Wait on each note until you sustain it in tune in the selected tuning system"
-            onClick={onToggleWaitMode}
-          >
-            <span className="dot" />
-            Wait Mode{waitMode && holdProgress > 0 ? ` (${Math.round(holdProgress * 100)}%)` : ''}
-          </button>
-        </div>
-      </div>
-
-      <div className="panel-row panel-row--divider">
-        <div className="controls-cluster">
-          <label className="inline-field">
-            <span className="field-label">Tuning</span>
-            <select
-              id="tuning-system-select"
-              className="select-input"
-              value={tuning.systemId}
-              onChange={(e) =>
-                onChangeTuning({ ...tuning, systemId: e.target.value as TuningSystemId })
-              }
-            >
-              {TUNING_SYSTEM_LIST.map((sys) => (
-                <option key={sys.id} value={sys.id}>
-                  {sys.name}
-                </option>
-              ))}
-            </select>
-          </label>
-
-          <label className="inline-field">
-            <span className="field-label">A4</span>
-            <select
-              id="a4-reference-select"
-              className="select-input"
-              value={tuning.a4Hz}
-              onChange={(e) => onChangeTuning({ ...tuning, a4Hz: Number(e.target.value) })}
-            >
-              {[415, 432, 438, 440, 442, 444].map((hz) => (
-                <option key={hz} value={hz}>
-                  {hz} Hz{hz === 440 ? ' (Std)' : hz === 442 ? ' (Jazz/Orch)' : ''}
-                </option>
-              ))}
-            </select>
-          </label>
-
-          <label className="inline-field">
-            <span className="field-label">Band</span>
-            <select
-              id="tolerance-select"
-              className="select-input"
-              value={tuning.toleranceCents}
-              onChange={(e) =>
-                onChangeTuning({ ...tuning, toleranceCents: Number(e.target.value) })
-              }
-            >
-              <option value={5}>±5¢ (Strict)</option>
-              <option value={10}>±10¢ (Standard)</option>
-              <option value={15}>±15¢ (Relaxed)</option>
-            </select>
-          </label>
-        </div>
-
-        <button
-          type="button"
-          id="apply-tuning-playback-toggle"
-          className="toggle-chip"
-          aria-pressed={tuning.applyToPlayback}
-          title="Tune the Guide Sax playback to the active Just/non-standard tuning system"
-          onClick={() =>
-            onChangeTuning({ ...tuning, applyToPlayback: !tuning.applyToPlayback })
-          }
-        >
-          <span className="dot" />
-          Tune Guide Sax to Scale
-        </button>
-      </div>
-
+    <div className="dock-drawer" id="intonation-tracker" aria-label="Intonation pitch graph">
       {micError && (
-        <div className="audio-notice is-error" role="alert">
-          <span>{micError}</span>
+        <div className="dock-notice is-error" role="alert">
+          {micError}
         </div>
       )}
 
-      <div className="tuner-readouts">
-        <div className="tuner-stat">
-          <span className="field-label">Target ({activeBar.writtenChordLabel} · deg {targetNote.degreeLabel})</span>
-          <span className="tuner-stat-val" id="tuner-target-note">
-            {targetNote.nameWithOctave}
-            {instrument.transpositionSemitones !== 0 && (
-              <> ({spellMidi(targetNote.concertMidi, true).nameWithOctave})</>
-            )}
-          </span>
-          <span className="tuner-stat-sub">
-            {targetInfo.targetHz.toFixed(1)} Hz · {targetInfo.ratioLabel} (
-            {formatSignedCents(targetInfo.pureOffsetFromEtCents)} vs ET)
-          </span>
+      <div className="tuner-strip">
+        {/* Left: Mic + Live Level Meter + Compact Readout */}
+        <div className="tuner-left">
+          <div className="tuner-mic-row">
+            <button
+              type="button"
+              id="mic-toggle-btn"
+              className="toggle-chip is-green"
+              aria-pressed={micActive}
+              title={micLabel ? `Active: ${micLabel}` : 'Start live microphone pitch tracking'}
+              onClick={() => (micActive ? stopMic() : void startMic())}
+            >
+              <span className="dot" />
+              {micActive ? 'Mic On' : 'Start Mic'}
+            </button>
+
+            <button
+              type="button"
+              id="demo-horn-toggle"
+              className="toggle-chip"
+              aria-pressed={demoActive}
+              title="Simulate horn pitch"
+              onClick={() => {
+                if (!demoActive && micActive) stopMic();
+                setDemoActive((v) => !v);
+              }}
+            >
+              Demo
+            </button>
+
+            <button
+              type="button"
+              id="hear-target-btn"
+              className="btn-step"
+              title="Play target pitch in selected tuning"
+              onClick={() => onHearTarget(targetNote.concertMidi, targetInfo.detuneFromA440Cents)}
+            >
+              ♪
+            </button>
+          </div>
+
+          {/* Live Mic Input Level Meter */}
+          <div className="level-meter" title="Live microphone input level">
+            <div className="level-meter-fill" style={{ width: `${rmsPct}%` }} />
+          </div>
+
+          <div className="tuner-live-readout">
+            <span className="tuner-note-big" id="tuner-detected-note">
+              {readout
+                ? instrument.transpositionSemitones !== 0
+                  ? readout.writtenName
+                  : readout.concertName
+                : targetNote.nameWithOctave}
+            </span>
+            <span className={`tuner-cents-big ${deviationClass}`} id="tuner-cents-active">
+              {readout ? formatSignedCents(readout.centsVsTarget) : '—'}
+            </span>
+          </div>
+
+          <div className="tuner-subline">
+            <span id="tuner-target-note">
+              {readout ? `${readout.hz.toFixed(1)} Hz` : `${targetInfo.targetHz.toFixed(1)} Hz`}
+            </span>
+            <span id="tuner-cents-et">
+              {readout && tuning.systemId !== 'equal'
+                ? `ET ${formatSignedCents(readout.centsVsEt)}`
+                : `${targetInfo.ratioLabel}`}
+            </span>
+          </div>
+
+          <div className="tuner-mini-controls">
+            <button
+              type="button"
+              id="wait-mode-toggle"
+              className="toggle-chip is-green"
+              aria-pressed={waitMode}
+              title="Hold each note in tune to advance"
+              onClick={onToggleWaitMode}
+            >
+              <span className="dot" />
+              Wait
+            </button>
+
+            <button
+              type="button"
+              id="lock-target-toggle"
+              className="toggle-chip"
+              aria-pressed={effectiveLock}
+              title="Auto-track any note you play vs lock strictly to highlighted score note"
+              onClick={() => setLockToTarget((v) => !v)}
+            >
+              {effectiveLock ? 'Lock' : 'Auto'}
+            </button>
+          </div>
         </div>
 
-        <div className="tuner-stat">
-          <span className="field-label">Detected Pitch</span>
-          <span className="tuner-stat-val" id="tuner-detected-note">
-            {readout
-              ? instrument.transpositionSemitones !== 0
-                ? `${readout.writtenName} (${readout.concertName})`
-                : readout.concertName
-              : '—'}
-          </span>
-          <span className="tuner-stat-sub">
-            {readout ? `${readout.hz.toFixed(1)} Hz` : micActive || demoActive ? 'Listening…' : 'Idle'}
-          </span>
-        </div>
-
-        <div className="tuner-stat">
-          <span className="field-label">vs {currentSystem.shortName}</span>
-          <span className={`tuner-stat-val ${deviationClass}`} id="tuner-cents-active">
-            {readout ? formatSignedCents(readout.centsVsTarget) : '—'}
-          </span>
-          <span className="tuner-stat-sub">
-            {readout
-              ? readout.inTune
-                ? 'In tune!'
-                : readout.centsVsTarget > 0
-                  ? 'Sharp — relax embouchure'
-                  : 'Flat — firm up air/voicing'
-              : `Goal: ±${tuning.toleranceCents}¢`}
-          </span>
-        </div>
-
-        <div className="tuner-stat">
-          <span className="field-label">vs 12-TET Equal</span>
-          <span className="tuner-stat-val" id="tuner-cents-et">
-            {readout ? formatSignedCents(readout.centsVsEt) : '—'}
-          </span>
-          <span className="tuner-stat-sub">
-            ET target: {targetInfo.etHz.toFixed(1)} Hz
-          </span>
-        </div>
-      </div>
-
-      <div className="pitch-canvas-wrap">
-        <canvas
-          ref={canvasRef}
-          id="pitch-graph-canvas"
-          className="pitch-canvas"
-          aria-label="Live scrolling pitch intonation graph"
-        />
-      </div>
-
-      <div className="tuner-legend">
-        <span className="legend-item">
-          <span className="legend-swatch" style={{ background: '#2d6a4f' }} />
-          Active tuning 0¢ (±{tuning.toleranceCents}¢ band)
-        </span>
-        {tuning.systemId !== 'equal' && (
-          <span className="legend-item">
-            <span
-              className="legend-swatch"
-              style={{ borderTop: '2px dashed #3c5c8a', background: 'transparent' }}
-            />
-            12-TET equal reference
-          </span>
-        )}
-        <span className="controls-cluster" style={{ marginLeft: 'auto' }}>
-          {uniqueBarIntervals.map((iv) => {
-            const isSelected =
-              ((targetNote.semitoneFromRoot % 12) + 12) % 12 === iv.semi;
-            return (
-              <button
-                key={iv.semi}
-                type="button"
-                className="btn-step"
-                style={
-                  isSelected
-                    ? {
-                        borderColor: 'var(--tune-good)',
-                        background: 'var(--tune-good-soft)',
-                        color: 'var(--tune-good)',
-                      }
-                    : undefined
+        {/* Right: Tuning Controls + Degree Pills + Scrolling Pitch Graph */}
+        <div className="tuner-right">
+          <div className="tuner-graph-bar">
+            <div className="inline-field">
+              <select
+                id="tuning-system-select"
+                className="pill-select"
+                aria-label="Tuning system"
+                value={tuning.systemId}
+                onChange={(e) =>
+                  onChangeTuning({ ...tuning, systemId: e.target.value as TuningSystemId })
                 }
-                title={`Target ${iv.name} (${iv.degree}: ${iv.ratio}, ${formatSignedCents(iv.offset)} vs 12-TET)`}
-                onClick={() => onSelectTargetNote?.(iv.globalIndex)}
               >
-                {iv.degree} {iv.ratio} ({formatSignedCents(iv.offset)})
+                {TUNING_SYSTEM_LIST.map((sys) => (
+                  <option key={sys.id} value={sys.id}>
+                    {sys.shortName}
+                  </option>
+                ))}
+              </select>
+
+              <select
+                id="a4-reference-select"
+                className="pill-select"
+                aria-label="A4 reference Hz"
+                value={tuning.a4Hz}
+                onChange={(e) => onChangeTuning({ ...tuning, a4Hz: Number(e.target.value) })}
+              >
+                {[415, 432, 440, 442, 444].map((hz) => (
+                  <option key={hz} value={hz}>
+                    A={hz}
+                  </option>
+                ))}
+              </select>
+
+              <select
+                id="tolerance-select"
+                className="pill-select"
+                aria-label="In-tune tolerance"
+                value={tuning.toleranceCents}
+                onChange={(e) =>
+                  onChangeTuning({ ...tuning, toleranceCents: Number(e.target.value) })
+                }
+              >
+                <option value={5}>±5¢</option>
+                <option value={10}>±10¢</option>
+                <option value={15}>±15¢</option>
+              </select>
+
+              <button
+                type="button"
+                id="apply-tuning-playback-toggle"
+                className="toggle-chip"
+                aria-pressed={tuning.applyToPlayback}
+                title="Apply pure/non-standard tuning to Guide Sax playback too"
+                onClick={() =>
+                  onChangeTuning({ ...tuning, applyToPlayback: !tuning.applyToPlayback })
+                }
+              >
+                <span className="dot" />
+                Tune Sax
               </button>
-            );
-          })}
-        </span>
+            </div>
+
+            <div className="degree-pills" aria-label="Target scale degree">
+              {uniqueBarIntervals.map((iv) => {
+                const isSelected =
+                  ((targetNote.semitoneFromRoot % 12) + 12) % 12 === iv.semi;
+                return (
+                  <button
+                    key={iv.semi}
+                    type="button"
+                    className={`degree-pill${isSelected ? ' is-active' : ''}`}
+                    title={`${iv.degree}: ${iv.ratio} (${formatSignedCents(iv.offset)} vs 12-TET)`}
+                    onClick={() => {
+                      setLockToTarget(true);
+                      onSelectTargetNote?.(iv.globalIndex);
+                    }}
+                  >
+                    {iv.degree} {iv.offset !== 0 ? formatSignedCents(iv.offset) : iv.ratio}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
+          <div className="tuner-canvas-box">
+            <canvas
+              ref={canvasRef}
+              id="pitch-graph-canvas"
+              className="pitch-canvas"
+              aria-label="Live scrolling pitch intonation graph"
+            />
+          </div>
+        </div>
       </div>
-    </section>
+    </div>
   );
 }
