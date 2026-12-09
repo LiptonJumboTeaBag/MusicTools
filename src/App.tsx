@@ -11,9 +11,10 @@ import { IntonationTracker } from './components/IntonationTracker';
 import { KeyGrid } from './components/KeyGrid';
 import { MixerPanel } from './components/MixerPanel';
 import { ScoreSheet } from './components/ScoreSheet';
-import { TransportBar } from './components/TransportBar';
+import { TransportBar, type LoopMode } from './components/TransportBar';
 import { generateAbcNotation } from './music/abcGenerator';
 import {
+  DRILL_PATTERNS,
   generateDrillBars,
   getPatternById,
   KEY_ORDER_LABELS,
@@ -23,27 +24,31 @@ import {
   type KeyOrder,
 } from './music/drills';
 import { buildMidiFile, buildMusicXml, triggerFileDownload } from './music/exporters';
-import { INSTRUMENTS, type InstrumentId } from './music/transposition';
+import { INSTRUMENT_LIST, INSTRUMENTS, type InstrumentId } from './music/transposition';
 import {
   getTargetPitchInfo,
   globalA4DetuneCents,
   type TuningConfig,
 } from './music/tuning';
 
+const KEY_ORDER_ENTRIES = Object.entries(KEY_ORDER_LABELS) as Array<[KeyOrder, string]>;
+
 export default function App() {
-  // Drill generator configuration
+  // Core drill settings (inline in minimal 1-row top bar)
   const [patternId, setPatternId] = useState<string>('minor-1345');
   const [direction, setDirection] = useState<DrillDirection>('up');
   const [keyOrder, setKeyOrder] = useState<KeyOrder>('chromatic-up');
   const [randomSeed, setRandomSeed] = useState<number>(42);
   const [instrumentId, setInstrumentId] = useState<InstrumentId>('tenor');
+
+  // Secondary options (tucked behind ⚙)
+  const [showOptions, setShowOptions] = useState<boolean>(false);
+  const [showExportMenu, setShowExportMenu] = useState<boolean>(false);
   const [bpm, setBpm] = useState<number>(60);
   const [swingRatio, setSwingRatio] = useState<number>(0.62);
   const [showChords, setShowChords] = useState<boolean>(true);
   const [showDegrees, setShowDegrees] = useState<boolean>(true);
   const [showNoteNames, setShowNoteNames] = useState<boolean>(false);
-
-  // Speed builder (auto-tempo ramp)
   const [speedBuilder, setSpeedBuilder] = useState<SpeedBuilderConfig>({
     enabled: false,
     stepBpm: 4,
@@ -55,8 +60,11 @@ export default function App() {
     speedBuilderRef.current = speedBuilder;
   }, [speedBuilder]);
 
-  // Intonation & Tuning system
-  const [showTuner, setShowTuner] = useState<boolean>(true);
+  // Dock drawers (closed by default so music is the hero; 1-click toggle from bottom dock)
+  const [showTuner, setShowTuner] = useState<boolean>(false);
+  const [showMixer, setShowMixer] = useState<boolean>(false);
+
+  // Intonation & Tuning
   const [waitMode, setWaitMode] = useState<boolean>(false);
   const [waitNoteIndex, setWaitNoteIndex] = useState<number>(0);
   const [inTuneNoteIndices, setInTuneNoteIndices] = useState<Set<number>>(() => new Set());
@@ -71,16 +79,14 @@ export default function App() {
     tuningRef.current = tuning;
   }, [tuning]);
 
-  // Playback toggles
+  // Playback state
   const [isPlaying, setIsPlaying] = useState<boolean>(false);
   const [isBusy, setIsBusy] = useState<boolean>(false);
-  const [loopAll, setLoopAll] = useState<boolean>(false);
-  const [loopKey, setLoopKey] = useState<boolean>(false);
+  const [loopMode, setLoopMode] = useState<LoopMode>('off');
   const [countIn, setCountIn] = useState<boolean>(true);
   const [callAndResponse, setCallAndResponse] = useState<boolean>(false);
   const [reverbOn, setReverbOn] = useState<boolean>(true);
   const [useSynthOnly, setUseSynthOnly] = useState<boolean>(false);
-  const [showMixer, setShowMixer] = useState<boolean>(false);
   const [mixer, setMixer] = useState<MixerState>(() => structuredClone(DEFAULT_MIXER));
 
   // Visual sync state
@@ -97,6 +103,7 @@ export default function App() {
 
   const pattern = getPatternById(patternId);
   const instrument = INSTRUMENTS[instrumentId];
+  const effectiveLoopMode: LoopMode = speedBuilder.enabled ? 'all' : loopMode;
 
   const bars = useMemo(
     () =>
@@ -173,8 +180,8 @@ export default function App() {
         bpm,
         swingRatio,
         instrumentId,
-        loopAll,
-        loopKey,
+        loopAll: effectiveLoopMode === 'all',
+        loopKey: effectiveLoopMode === 'key',
         countIn,
         reverbOn,
         callAndResponse,
@@ -202,8 +209,8 @@ export default function App() {
       bpm,
       swingRatio,
       instrumentId,
-      loopAll: loopAll || speedBuilder.enabled,
-      loopKey,
+      loopAll: effectiveLoopMode === 'all',
+      loopKey: effectiveLoopMode === 'key',
       countIn,
       reverbOn,
       callAndResponse,
@@ -215,9 +222,7 @@ export default function App() {
     bpm,
     swingRatio,
     instrumentId,
-    loopAll,
-    speedBuilder.enabled,
-    loopKey,
+    effectiveLoopMode,
     countIn,
     reverbOn,
     callAndResponse,
@@ -255,9 +260,9 @@ export default function App() {
     if (isPlaying) {
       stopPlayback();
     } else {
-      void startPlayback(loopKey ? selectedBar : 0, countIn);
+      void startPlayback(effectiveLoopMode === 'key' ? selectedBar : 0, countIn);
     }
-  }, [isPlaying, stopPlayback, startPlayback, loopKey, selectedBar, countIn]);
+  }, [isPlaying, stopPlayback, startPlayback, effectiveLoopMode, selectedBar, countIn]);
 
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
@@ -265,6 +270,9 @@ export default function App() {
       if (e.code === 'Space' && !['INPUT', 'TEXTAREA', 'SELECT', 'BUTTON'].includes(tag)) {
         e.preventDefault();
         handleTogglePlay();
+      }
+      if (e.code === 'Escape') {
+        setShowExportMenu(false);
       }
     };
     window.addEventListener('keydown', onKeyDown);
@@ -280,14 +288,29 @@ export default function App() {
       setSelectedBar(barIdx);
       engineRef.current?.setSelectedBar(barIdx);
       if (waitMode) {
-        const firstNoteOfBar = bars[barIdx]?.notes[0]?.globalIndex ?? 0;
-        setWaitNoteIndex(firstNoteOfBar);
+        setWaitNoteIndex(bars[barIdx]?.notes[0]?.globalIndex ?? 0);
       } else {
         void startPlayback(barIdx, false);
       }
     },
     [startPlayback, waitMode, bars],
   );
+
+  const handleSelectScoreNote = useCallback(
+    (globalIdx: number) => {
+      const n = allNotes[globalIdx];
+      if (!n) return;
+      setSelectedBar(n.barIndex);
+      setWaitNoteIndex(globalIdx);
+      if (!isPlaying) setActiveNoteIndex(globalIdx);
+    },
+    [allNotes, isPlaying],
+  );
+
+  const handleCycleLoop = useCallback(() => {
+    setSpeedBuilder((sb) => (sb.enabled ? { ...sb, enabled: false } : sb));
+    setLoopMode((prev) => (prev === 'off' ? 'all' : prev === 'all' ? 'key' : 'off'));
+  }, []);
 
   const handleToggleWaitMode = useCallback(() => {
     setWaitMode((prev) => {
@@ -311,7 +334,7 @@ export default function App() {
       });
       setWaitNoteIndex((prev) => {
         const nextIdx = prev + 1;
-        if (loopKey) {
+        if (effectiveLoopMode === 'key') {
           const bar = bars[selectedBar];
           if (bar) {
             const first = bar.notes[0].globalIndex;
@@ -322,7 +345,7 @@ export default function App() {
         return nextIdx < allNotes.length ? nextIdx : 0;
       });
     },
-    [allNotes.length, bars, loopKey, selectedBar],
+    [allNotes.length, bars, effectiveLoopMode, selectedBar],
   );
 
   const handleHearTarget = useCallback((concertMidi: number, detuneCents: number) => {
@@ -331,11 +354,43 @@ export default function App() {
 
   const handleChangeSpeedBuilder = useCallback((next: SpeedBuilderConfig) => {
     setSpeedBuilder(next);
-    if (next.enabled) {
-      setLoopAll(true);
-      setLoopKey(false);
-    }
+    if (next.enabled) setLoopMode('all');
   }, []);
+
+  const handleExportMidi = useCallback(
+    (includeBacking: boolean) => {
+      setShowExportMenu(false);
+      const bytes = buildMidiFile(bars, {
+        title: `${pattern.name} (${instrument.label})`,
+        bpm,
+        swingRatio,
+        instrumentId,
+        includeBacking,
+      });
+      const suffix = includeBacking ? 'band' : 'sax';
+      triggerFileDownload(
+        bytes.buffer as ArrayBuffer,
+        'audio/midi',
+        `${pattern.id}-${instrumentId}-${suffix}-${bpm}bpm.mid`,
+      );
+    },
+    [bars, pattern.id, pattern.name, instrument.label, bpm, swingRatio, instrumentId],
+  );
+
+  const handleExportMusicXml = useCallback(() => {
+    setShowExportMenu(false);
+    const xml = buildMusicXml(bars, {
+      title: `${pattern.name} (${instrument.label})`,
+      bpm,
+      instrumentId,
+      includeDegrees: showDegrees,
+    });
+    triggerFileDownload(
+      xml,
+      'application/vnd.recordare.musicxml+xml',
+      `${pattern.id}-${instrumentId}-${keyOrder}.musicxml`,
+    );
+  }, [bars, pattern.id, pattern.name, instrument.label, bpm, instrumentId, showDegrees, keyOrder]);
 
   const displayedNoteIndex = waitMode ? waitNoteIndex : activeNoteIndex;
   const targetNote: DrillNote =
@@ -350,232 +405,262 @@ export default function App() {
     return ['1', '2', '3', '4'];
   }, [activeBar, phase]);
 
-  const handleExportMidi = useCallback(
-    (includeBacking: boolean) => {
-      const bytes = buildMidiFile(bars, {
-        title: `${pattern.name} (${instrument.label})`,
-        bpm,
-        swingRatio,
-        instrumentId,
-        includeBacking,
-      });
-      const suffix = includeBacking ? 'band' : 'sax';
-      const filename = `${pattern.id}-${instrumentId}-${suffix}-${bpm}bpm.mid`;
-      triggerFileDownload(bytes.buffer as ArrayBuffer, 'audio/midi', filename);
-    },
-    [bars, pattern.id, pattern.name, instrument.label, bpm, swingRatio, instrumentId],
-  );
-
-  const handleExportMusicXml = useCallback(() => {
-    const xml = buildMusicXml(bars, {
-      title: `${pattern.name} (${instrument.label})`,
-      bpm,
-      instrumentId,
-      includeDegrees: showDegrees,
-    });
-    const filename = `${pattern.id}-${instrumentId}-${keyOrder}.musicxml`;
-    triggerFileDownload(xml, 'application/vnd.recordare.musicxml+xml', filename);
-  }, [bars, pattern.id, pattern.name, instrument.label, bpm, instrumentId, showDegrees, keyOrder]);
-
   return (
-    <main className="sheet">
-      <header className="sheet-header">
-        <div className="header-title-group">
-          <span className="brand-eyebrow">MusicTools · Practice Studio</span>
-          <h1>{pattern.name} in all 12 keys</h1>
-          <p className="meta">
-            {pattern.subtitle} — <b>{KEY_ORDER_LABELS[keyOrder]}</b> · Written for{' '}
-            <b>{instrument.label}</b>
-            {instrument.transpositionSemitones !== 0 && (
-              <> (backing transposed to matching concert key)</>
+    <>
+      <main className={`studio-page${showTuner ? ' has-tuner-open' : ''}`}>
+        {/* 1. Minimal Single-Row Header (Title IS the Pattern Picker) */}
+        <header className="top-bar">
+          <div className="top-bar-left">
+            <div className="title-select-wrap">
+              <h1 style={{ margin: 0, display: 'inline' }}>
+                <select
+                  id="pattern-select"
+                  className="title-select"
+                  aria-label="Drill pattern"
+                  value={patternId}
+                  onChange={(e) => {
+                    setPatternId(e.target.value);
+                    setSelectedBar(0);
+                    setWaitNoteIndex(0);
+                    setInTuneNoteIndices(new Set());
+                    if (isPlaying) stopPlayback();
+                  }}
+                >
+                  {DRILL_PATTERNS.map((p) => (
+                    <option key={p.id} value={p.id}>
+                      {p.shortName}
+                    </option>
+                  ))}
+                </select>
+              </h1>
+            </div>
+
+            <div className="segmented no-print" role="group" aria-label="Pattern direction">
+              {(
+                [
+                  ['up', '↑', 'Ascending'],
+                  ['down', '↓', 'Descending'],
+                  ['up-down', '↕', 'Up & Down'],
+                ] as const
+              ).map(([dir, glyph, label]) => (
+                <button
+                  key={dir}
+                  type="button"
+                  id={`dir-${dir}`}
+                  title={label}
+                  aria-label={label}
+                  aria-pressed={direction === dir}
+                  onClick={() => {
+                    setDirection(dir);
+                    setWaitNoteIndex(0);
+                    setInTuneNoteIndices(new Set());
+                    if (isPlaying) stopPlayback();
+                  }}
+                >
+                  {glyph}
+                </button>
+              ))}
+            </div>
+
+            <select
+              id="key-order-select"
+              className="pill-select no-print"
+              aria-label="Key cycle"
+              value={keyOrder}
+              onChange={(e) => {
+                setKeyOrder(e.target.value as KeyOrder);
+                setSelectedBar(0);
+                setWaitNoteIndex(0);
+                setInTuneNoteIndices(new Set());
+                if (isPlaying) stopPlayback();
+              }}
+            >
+              {KEY_ORDER_ENTRIES.map(([val, label]) => (
+                <option key={val} value={val}>
+                  {label}
+                </option>
+              ))}
+            </select>
+
+            {keyOrder === 'random' && (
+              <button
+                type="button"
+                id="reshuffle-btn"
+                className="icon-btn no-print"
+                title="Shuffle keys"
+                onClick={() => {
+                  setRandomSeed((s) => s + 1);
+                  setWaitNoteIndex(0);
+                  if (isPlaying) stopPlayback();
+                }}
+              >
+                ↻
+              </button>
             )}
-          </p>
-        </div>
 
-        <div className="header-actions no-print">
-          <button
-            type="button"
-            id="toggle-tuner-btn"
-            className="toggle-chip is-green"
-            aria-pressed={showTuner}
-            onClick={() => setShowTuner((v) => !v)}
-          >
-            <span className="dot" />
-            Intonation Graph
-          </button>
+            <select
+              id="instrument-select"
+              className="pill-select no-print"
+              aria-label="Horn transposition"
+              value={instrumentId}
+              onChange={(e) => setInstrumentId(e.target.value as InstrumentId)}
+            >
+              {INSTRUMENT_LIST.map((inst) => (
+                <option key={inst.id} value={inst.id}>
+                  {inst.shortLabel}
+                </option>
+              ))}
+            </select>
+          </div>
 
-          <button
-            type="button"
-            id="export-midi-band-btn"
-            className="btn-secondary"
-            title="Download multi-track MIDI (Sax + Bass + Rhodes + Drums)"
-            onClick={() => handleExportMidi(true)}
-          >
-            <svg viewBox="0 0 16 16" aria-hidden="true">
-              <path d="M8 2.5v8m0 0l-3-3m3 3l3-3M2.5 13h11" />
-            </svg>
-            MIDI (Band)
-          </button>
+          <div className="top-bar-right no-print">
+            <button
+              type="button"
+              id="options-toggle-btn"
+              className="icon-btn"
+              aria-pressed={showOptions}
+              title="Practice & score options"
+              onClick={() => {
+                setShowOptions((v) => !v);
+                setShowExportMenu(false);
+              }}
+            >
+              <svg viewBox="0 0 16 16" aria-hidden="true">
+                <circle cx="8" cy="8" r="2.3" />
+                <path d="M8 1.5v2M8 12.5v2M1.5 8h2M12.5 8h2M3.4 3.4l1.4 1.4M11.2 11.2l1.4 1.4M12.6 3.4l-1.4 1.4M4.8 11.2l-1.4 1.4" />
+              </svg>
+              Options
+            </button>
 
-          <button
-            type="button"
-            id="export-midi-sax-btn"
-            className="btn-secondary"
-            title="Download lead saxophone MIDI track only"
-            onClick={() => handleExportMidi(false)}
-          >
-            MIDI (Sax)
-          </button>
+            <button
+              type="button"
+              id="export-menu-btn"
+              className="icon-btn"
+              aria-expanded={showExportMenu}
+              title="Export MIDI, MusicXML, or Print"
+              onClick={() => setShowExportMenu((v) => !v)}
+            >
+              <svg viewBox="0 0 16 16" aria-hidden="true">
+                <path d="M8 2.5v8m0 0l-3-3m3 3l3-3M2.5 13h11" />
+              </svg>
+              Export
+            </button>
 
-          <button
-            type="button"
-            id="export-xml-btn"
-            className="btn-secondary"
-            title="Download MusicXML 4.0 score for MuseScore, Dorico, or Sibelius"
-            onClick={handleExportMusicXml}
-          >
-            MusicXML
-          </button>
+            {showExportMenu && (
+              <div className="popover-menu" role="menu">
+                <button type="button" id="export-midi-band-btn" onClick={() => handleExportMidi(true)}>
+                  MIDI — Full Band
+                </button>
+                <button type="button" id="export-midi-sax-btn" onClick={() => handleExportMidi(false)}>
+                  MIDI — Sax Only
+                </button>
+                <button type="button" id="export-xml-btn" onClick={handleExportMusicXml}>
+                  MusicXML 4.0
+                </button>
+                <button
+                  type="button"
+                  id="print-sheet-btn"
+                  onClick={() => {
+                    setShowExportMenu(false);
+                    window.print();
+                  }}
+                >
+                  Print / Save PDF
+                </button>
+              </div>
+            )}
+          </div>
+        </header>
 
-          <button
-            type="button"
-            id="print-sheet-btn"
-            className="btn-secondary"
-            title="Print or save score-only PDF"
-            onClick={() => window.print()}
-          >
-            Print / PDF
-          </button>
-        </div>
-      </header>
+        {/* Collapsible Secondary Options Tray (hidden by default) */}
+        {showOptions && (
+          <DrillControls
+            swingRatio={swingRatio}
+            countIn={countIn}
+            callAndResponse={callAndResponse}
+            reverbOn={reverbOn}
+            useSynthOnly={useSynthOnly}
+            showChords={showChords}
+            showDegrees={showDegrees}
+            showNoteNames={showNoteNames}
+            speedBuilder={speedBuilder}
+            onChangeSwing={setSwingRatio}
+            onToggleCountIn={() => setCountIn((v) => !v)}
+            onToggleCallAndResponse={() => setCallAndResponse((v) => !v)}
+            onToggleReverb={() => setReverbOn((v) => !v)}
+            onToggleSynthOnly={() => setUseSynthOnly((v) => !v)}
+            onToggleChords={() => setShowChords((v) => !v)}
+            onToggleDegrees={() => setShowDegrees((v) => !v)}
+            onToggleNoteNames={() => setShowNoteNames((v) => !v)}
+            onChangeSpeedBuilder={handleChangeSpeedBuilder}
+          />
+        )}
 
-      <DrillControls
-        patternId={patternId}
-        direction={direction}
-        keyOrder={keyOrder}
-        swingRatio={swingRatio}
-        showChords={showChords}
-        showDegrees={showDegrees}
-        showNoteNames={showNoteNames}
-        speedBuilder={speedBuilder}
-        onChangePattern={(id) => {
-          setPatternId(id);
-          setSelectedBar(0);
-          setWaitNoteIndex(0);
-          setInTuneNoteIndices(new Set());
-          if (isPlaying) stopPlayback();
-        }}
-        onChangeDirection={(dir) => {
-          setDirection(dir);
-          setWaitNoteIndex(0);
-          setInTuneNoteIndices(new Set());
-          if (isPlaying) stopPlayback();
-        }}
-        onChangeKeyOrder={(order) => {
-          setKeyOrder(order);
-          setSelectedBar(0);
-          setWaitNoteIndex(0);
-          setInTuneNoteIndices(new Set());
-          if (isPlaying) stopPlayback();
-        }}
-        onReshuffle={() => {
-          setRandomSeed((s) => s + 1);
-          setWaitNoteIndex(0);
-          if (isPlaying) stopPlayback();
-        }}
-        onChangeSwing={setSwingRatio}
-        onToggleChords={() => setShowChords((v) => !v)}
-        onToggleDegrees={() => setShowDegrees((v) => !v)}
-        onToggleNoteNames={() => setShowNoteNames((v) => !v)}
-        onChangeSpeedBuilder={handleChangeSpeedBuilder}
-      />
-
-      <TransportBar
-        isPlaying={isPlaying}
-        isBusy={isBusy}
-        bpm={bpm}
-        instrumentId={instrumentId}
-        loopAll={loopAll || speedBuilder.enabled}
-        loopKey={loopKey}
-        countIn={countIn}
-        callAndResponse={callAndResponse}
-        reverbOn={reverbOn}
-        useSynthOnly={useSynthOnly}
-        showMixer={showMixer}
-        saxMuted={mixer.sax.muted}
-        statusChord={activeBar.writtenChordLabel}
-        statusConcertChord={activeBar.concertChordLabel}
-        showConcertChord={instrument.transpositionSemitones !== 0}
-        activeBeat={activeBeat}
-        phase={phase}
-        beatLabels={beatLabels}
-        audioStatus={audioStatus}
-        onTogglePlay={handleTogglePlay}
-        onChangeBpm={handleChangeBpm}
-        onChangeInstrument={setInstrumentId}
-        onToggleLoopAll={() => {
-          setLoopAll((v) => {
-            if (!v) setLoopKey(false);
-            else setSpeedBuilder((sb) => ({ ...sb, enabled: false }));
-            return !v;
-          });
-        }}
-        onToggleLoopKey={() => {
-          setLoopKey((v) => {
-            if (!v) {
-              setLoopAll(false);
-              setSpeedBuilder((sb) => ({ ...sb, enabled: false }));
-            }
-            return !v;
-          });
-        }}
-        onToggleCountIn={() => setCountIn((v) => !v)}
-        onToggleCallAndResponse={() => setCallAndResponse((v) => !v)}
-        onToggleReverb={() => setReverbOn((v) => !v)}
-        onToggleSynthOnly={() => setUseSynthOnly((v) => !v)}
-        onToggleMixer={() => setShowMixer((v) => !v)}
-        onTogglePlayAlong={() =>
-          setMixer((m) => ({ ...m, sax: { ...m.sax, muted: !m.sax.muted } }))
-        }
-      />
-
-      {showMixer && <MixerPanel mixer={mixer} onChangeMixer={setMixer} />}
-
-      {showTuner && targetNote && (
-        <IntonationTracker
-          activeBar={activeBar}
-          targetNote={targetNote}
-          instrumentId={instrumentId}
-          tuning={tuning}
-          waitMode={waitMode}
-          onChangeTuning={setTuning}
-          onToggleWaitMode={handleToggleWaitMode}
-          onHearTarget={handleHearTarget}
-          onNoteInTuneHold={handleNoteInTuneHold}
-          onSelectTargetNote={(idx) => {
-            setWaitNoteIndex(idx);
-            if (!isPlaying) setActiveNoteIndex(idx);
-          }}
+        {/* 2. HERO: Sheet Music Score Immediately Front & Center */}
+        <ScoreSheet
+          abc={abc}
+          activeNoteIndex={displayedNoteIndex}
+          inTuneNoteIndices={waitMode ? inTuneNoteIndices : undefined}
+          ariaLabel={`${pattern.name} notation in all 12 keys`}
+          onSelectNote={handleSelectScoreNote}
         />
-      )}
 
-      <ScoreSheet
-        abc={abc}
-        activeNoteIndex={displayedNoteIndex}
-        inTuneNoteIndices={waitMode ? inTuneNoteIndices : undefined}
-        ariaLabel={`${pattern.name} notation in all 12 keys`}
-      />
+        {/* 3. Compact 6x2 Key Reference Strip Directly Under the Music */}
+        <KeyGrid
+          bars={bars}
+          activeBarIndex={waitMode ? activeBar.barIndex : activeBarIndex}
+          selectedBarIndex={selectedBar}
+          loopKey={effectiveLoopMode === 'key'}
+          showConcertChord={instrument.transpositionSemitones !== 0}
+          onSelectBar={handleSelectBar}
+        />
+      </main>
 
-      <KeyGrid
-        bars={bars}
-        activeBarIndex={waitMode ? activeBar.barIndex : activeBarIndex}
-        selectedBarIndex={selectedBar}
-        loopKey={loopKey}
-        showConcertChord={instrument.transpositionSemitones !== 0}
-        onSelectBar={handleSelectBar}
-      />
+      {/* 4. Sticky Bottom Practice Dock (Transport + Optional Pitch Strip & Mixer) */}
+      <footer className="practice-dock no-print">
+        <div className="dock-inner">
+          {showTuner && targetNote && (
+            <IntonationTracker
+              activeBar={activeBar}
+              targetNote={targetNote}
+              instrumentId={instrumentId}
+              tuning={tuning}
+              isPlaying={isPlaying}
+              waitMode={waitMode}
+              onChangeTuning={setTuning}
+              onToggleWaitMode={handleToggleWaitMode}
+              onHearTarget={handleHearTarget}
+              onNoteInTuneHold={handleNoteInTuneHold}
+              onSelectTargetNote={handleSelectScoreNote}
+            />
+          )}
 
-      <p className="tip">{pattern.practiceTip}</p>
-    </main>
+          {showMixer && <MixerPanel mixer={mixer} onChangeMixer={setMixer} />}
+
+          <TransportBar
+            isPlaying={isPlaying}
+            isBusy={isBusy}
+            bpm={bpm}
+            loopMode={effectiveLoopMode}
+            saxMuted={mixer.sax.muted}
+            showTuner={showTuner}
+            showMixer={showMixer}
+            statusChord={activeBar.writtenChordLabel}
+            activeBeat={activeBeat}
+            phase={phase}
+            beatLabels={beatLabels}
+            audioStatus={audioStatus}
+            onTogglePlay={handleTogglePlay}
+            onChangeBpm={handleChangeBpm}
+            onCycleLoop={handleCycleLoop}
+            onTogglePlayAlong={() =>
+              setMixer((m) => ({ ...m, sax: { ...m.sax, muted: !m.sax.muted } }))
+            }
+            onToggleTuner={() => setShowTuner((v) => !v)}
+            onToggleMixer={() => setShowMixer((v) => !v)}
+          />
+        </div>
+      </footer>
+    </>
   );
 }

@@ -1,16 +1,28 @@
 import { describe, expect, it } from 'vitest';
 import { centsBetween } from '../../music/tuning';
-import { detectPitchYin } from '../pitchDetector';
+import { computeRms, detectPitchYin } from '../pitchDetector';
 
-function synthesizeHarmonicWave(freqHz: number, sampleRate: number, length: number): Float32Array {
+function synthesizeHarmonicWave(
+  freqHz: number,
+  sampleRate: number,
+  length: number,
+  amplitude = 0.5,
+  dcOffset = 0,
+  noiseAmplitude = 0,
+): Float32Array {
   const buf = new Float32Array(length);
+  let seed = 1337;
   for (let i = 0; i < length; i++) {
     const t = i / sampleRate;
-    // Saxophone-like harmonic blend (fundamental + 2nd + 3rd harmonic)
+    seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
+    const noise = ((seed / 0xffffffff) * 2 - 1) * noiseAmplitude;
     buf[i] =
-      0.55 * Math.sin(2 * Math.PI * freqHz * t) +
-      0.28 * Math.sin(2 * Math.PI * 2 * freqHz * t) +
-      0.12 * Math.sin(2 * Math.PI * 3 * freqHz * t);
+      dcOffset +
+      amplitude *
+        (0.55 * Math.sin(2 * Math.PI * freqHz * t) +
+          0.3 * Math.sin(2 * Math.PI * 2 * freqHz * t) +
+          0.15 * Math.sin(2 * Math.PI * 3 * freqHz * t)) +
+      noise;
   }
   return buf;
 }
@@ -38,6 +50,18 @@ describe('YIN pitch detector', () => {
     const res = detectPitchYin(buf, sampleRate);
     expect(res).not.toBeNull();
     expect(Math.abs(centsBetween(res!.frequencyHz, 264))).toBeLessThan(1.0);
+  });
+
+  it('picks up quiet acoustic mic signals (~0.01 amplitude) with DC offset and breath noise', () => {
+    // Typical unamplified laptop mic across a room: low amplitude + slight DC bias + breath noise
+    const buf = synthesizeHarmonicWave(293.665, sampleRate, 4096, 0.012, 0.04, 0.0012);
+    const rms = computeRms(buf);
+    expect(rms).toBeGreaterThan(0.004);
+    expect(rms).toBeLessThan(0.02);
+
+    const res = detectPitchYin(buf, sampleRate);
+    expect(res).not.toBeNull();
+    expect(Math.abs(centsBetween(res!.frequencyHz, 293.665))).toBeLessThan(3.0);
   });
 
   it('returns null for silence below noise gate', () => {

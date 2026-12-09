@@ -6,6 +6,7 @@ interface ScoreSheetProps {
   activeNoteIndex: number | null;
   inTuneNoteIndices?: Set<number>;
   ariaLabel?: string;
+  onSelectNote?: (globalNoteIndex: number) => void;
 }
 
 export function ScoreSheet({
@@ -13,9 +14,15 @@ export function ScoreSheet({
   activeNoteIndex,
   inTuneNoteIndices,
   ariaLabel = 'Notation score',
+  onSelectNote,
 }: ScoreSheetProps) {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const svgNotesRef = useRef<Element[]>([]);
+  const onSelectRef = useRef(onSelectNote);
+
+  useEffect(() => {
+    onSelectRef.current = onSelectNote;
+  }, [onSelectNote]);
 
   useEffect(() => {
     const el = containerRef.current;
@@ -25,16 +32,21 @@ export function ScoreSheet({
       abcjs.renderAbc(el, abc, {
         responsive: 'resize',
         add_classes: true,
-        staffwidth: 880,
-        paddingtop: 4,
-        paddingbottom: 4,
-        paddingleft: 4,
-        paddingright: 4,
+        staffwidth: 920,
+        paddingtop: 2,
+        paddingbottom: 2,
+        paddingleft: 2,
+        paddingright: 2,
       });
-      svgNotesRef.current = Array.from(el.querySelectorAll('svg .abcjs-note'));
+      const notes = Array.from(el.querySelectorAll('svg .abcjs-note'));
+      svgNotesRef.current = notes;
+      notes.forEach((node, idx) => {
+        node.addEventListener('click', () => {
+          onSelectRef.current?.(idx);
+        });
+      });
     } catch {
-      el.textContent =
-        'The notation could not be rendered. The key reference grid below lists every note.';
+      el.textContent = 'Notation failed to render.';
       svgNotesRef.current = [];
     }
   }, [abc]);
@@ -50,5 +62,5 @@ export function ScoreSheet({
     }
   }, [activeNoteIndex, inTuneNoteIndices, abc]);
 
-  return <div ref={containerRef} id="score" className="score-wrap" aria-label={ariaLabel} />;
+  return <div ref={containerRef} id="score" className="score-stage" aria-label={ariaLabel} />;
 }
