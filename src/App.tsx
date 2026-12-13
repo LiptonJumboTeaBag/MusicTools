@@ -11,6 +11,7 @@ import { IntonationTracker } from './components/IntonationTracker';
 import { KeyGrid } from './components/KeyGrid';
 import { MixerPanel } from './components/MixerPanel';
 import { ScoreSheet } from './components/ScoreSheet';
+import { ScoresPage } from './components/ScoresPage';
 import { TransportBar } from './components/TransportBar';
 import { generateAbcNotation } from './music/abcGenerator';
 import {
@@ -30,7 +31,15 @@ import {
   type TuningConfig,
 } from './music/tuning';
 
+type AppPage = 'drills' | 'scores';
+
+function readInitialPage(): AppPage {
+  return window.location.hash === '#scores' ? 'scores' : 'drills';
+}
+
 export default function App() {
+  const [page, setPage] = useState<AppPage>(readInitialPage);
+
   // Drill generator configuration
   const [patternId, setPatternId] = useState<string>('minor-1345');
   const [direction, setDirection] = useState<DrillDirection>('up');
@@ -260,6 +269,30 @@ export default function App() {
   }, [isPlaying, stopPlayback, startPlayback, loopKey, selectedBar, countIn]);
 
   useEffect(() => {
+    const onHashChange = () => {
+      const next = readInitialPage();
+      setPage(next);
+      if (next !== 'drills') {
+        engineRef.current?.stop(true);
+      }
+    };
+    window.addEventListener('hashchange', onHashChange);
+    return () => window.removeEventListener('hashchange', onHashChange);
+  }, []);
+
+  const handleSwitchPage = useCallback((next: AppPage) => {
+    if (next !== 'drills') {
+      engineRef.current?.stop(true);
+    }
+    setPage(next);
+    const targetHash = next === 'scores' ? '#scores' : '#drills';
+    if (window.location.hash !== targetHash) {
+      window.history.replaceState(null, '', targetHash);
+    }
+  }, []);
+
+  useEffect(() => {
+    if (page !== 'drills') return;
     const onKeyDown = (e: KeyboardEvent) => {
       const tag = (e.target as HTMLElement | null)?.tagName ?? '';
       if (e.code === 'Space' && !['INPUT', 'TEXTAREA', 'SELECT', 'BUTTON'].includes(tag)) {
@@ -269,7 +302,7 @@ export default function App() {
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [handleTogglePlay]);
+  }, [handleTogglePlay, page]);
 
   const handleChangeBpm = useCallback((next: number) => {
     setBpm(Math.max(40, Math.min(200, Math.round(next))));
@@ -379,7 +412,35 @@ export default function App() {
 
   return (
     <main className="sheet">
-      <header className="sheet-header">
+      <nav className="app-nav no-print" aria-label="Primary navigation">
+        <span className="app-nav-brand">MusicTools</span>
+        <div className="segmented" role="tablist" aria-label="Workspace">
+          <button
+            type="button"
+            role="tab"
+            aria-selected={page === 'drills'}
+            aria-pressed={page === 'drills'}
+            onClick={() => handleSwitchPage('drills')}
+          >
+            Drills
+          </button>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={page === 'scores'}
+            aria-pressed={page === 'scores'}
+            onClick={() => handleSwitchPage('scores')}
+          >
+            Scores
+          </button>
+        </div>
+      </nav>
+
+      {page === 'scores' ? (
+        <ScoresPage />
+      ) : (
+        <>
+          <header className="sheet-header">
         <div className="header-title-group">
           <span className="brand-eyebrow">MusicTools · Practice Studio</span>
           <h1>{pattern.name} in all 12 keys</h1>
@@ -576,6 +637,8 @@ export default function App() {
       />
 
       <p className="tip">{pattern.practiceTip}</p>
+        </>
+      )}
     </main>
   );
 }
