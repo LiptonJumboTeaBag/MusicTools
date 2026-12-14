@@ -48,14 +48,18 @@ describe('CI & GitHub Pages workflow guards', () => {
     }
   });
 
-  it('runs build, tests, and lint on pull_request before merge while gating deploy', () => {
+  it('runs build, tests, lint, and same-repo PR previews with cleanup on PR close', () => {
     const pagesYml = readFileSync(join(WORKFLOWS_DIR, 'deploy-pages.yml'), 'utf8');
 
     expect(pagesYml).toContain('pull_request:');
     expect(pagesYml).toContain('npm test');
     expect(pagesYml).toContain('npm run lint');
     expect(pagesYml).toContain('npm run build');
-    expect(pagesYml).toMatch(/if:\s*github\.event_name\s*!=\s*'pull_request'/);
+    expect(pagesYml).toContain('scripts/capture-pr-preview.mjs');
+    // Security guard: never publish PR previews or write gh-pages for external forks
+    expect(pagesYml).toContain('github.event.pull_request.head.repo.full_name == github.repository');
+    expect(pagesYml).toContain('cleanup:');
+    expect(existsSync(join(REPO_ROOT, 'scripts', 'capture-pr-preview.mjs'))).toBe(true);
   });
 
   it('restricts issue-triage auto-labeling strictly to repository owner', () => {
