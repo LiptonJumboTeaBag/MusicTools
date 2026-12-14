@@ -8,7 +8,14 @@ import {
   type GuitarSoundConfig,
 } from '../audio/guitarSynth';
 import { SCORES_CATALOG } from '../scores/catalog';
-import type { ChordVoicing, GuitarScore, ScoreDrill, ScoreSection, TabMeasure } from '../scores/types';
+import type {
+  ChordVoicing,
+  DrillStage,
+  GuitarScore,
+  ScoreDrill,
+  ScoreSection,
+  TabMeasure,
+} from '../scores/types';
 import { ChordDiagramSvg, ChordPopover, type HoveredChordState } from './ChordDiagram';
 import { GuitarSoundPanel } from './GuitarSoundPanel';
 import { TabStaff } from './TabStaff';
@@ -21,6 +28,14 @@ interface PlaybackStep {
 }
 
 const DRILL_PROGRESS_KEY = 'musictools.scoreDrills.v1';
+
+const DRILL_STAGE_META: Array<{ stage: DrillStage; shortLabel: string; label: string }> = [
+  { stage: 1, shortLabel: '1 RH', label: 'RH Autopilot' },
+  { stage: 2, shortLabel: '2 LH', label: 'LH Shapes' },
+  { stage: 3, shortLabel: '3 Voices', label: 'Voice-Leading' },
+  { stage: 4, shortLabel: '4 Skeleton', label: 'Skeletons' },
+  { stage: 5, shortLabel: '5 Seams', label: 'Full Seams' },
+];
 
 function loadMasteredDrills(): Record<string, boolean> {
   try {
@@ -45,6 +60,18 @@ function isScoreDrill(sec: ScoreSection): sec is ScoreDrill {
   return 'startBpm' in sec && 'targetBpm' in sec;
 }
 
+function getSectionMeasure(
+  score: GuitarScore,
+  section: ScoreSection | undefined,
+  measureNum: number,
+): TabMeasure | undefined {
+  if (section && isScoreDrill(section) && section.customMeasures) {
+    const custom = section.customMeasures.find((m) => m.num === measureNum);
+    if (custom) return custom;
+  }
+  return score.measures.get(measureNum);
+}
+
 function getChordAtSlot(measure: TabMeasure | undefined, slot: number): string {
   if (!measure) return '—';
   let current = '';
@@ -57,6 +84,7 @@ function getChordAtSlot(measure: TabMeasure | undefined, slot: number): string {
 export function ScoresPage() {
   const [scoreId, setScoreId] = useState<string>(SCORES_CATALOG[0].id);
   const [viewMode, setViewMode] = useState<ViewMode>('compact');
+  const [drillStage, setDrillStage] = useState<DrillStage | 'all'>(1);
   const [showChordGrid, setShowChordGrid] = useState<boolean>(false);
   const [showSoundPanel, setShowSoundPanel] = useState<boolean>(false);
   const [soundConfig, setSoundConfig] = useState<GuitarSoundConfig>(loadSavedGuitarSoundConfig);
@@ -72,10 +100,23 @@ export function ScoresPage() {
 
   const drills = useMemo(() => score.drills ?? [], [score]);
 
+  const drillStepLabels = useMemo(() => {
+    const map = new Map<string, string>();
+    const counts = new Map<DrillStage, number>();
+    for (const d of drills) {
+      const next = (counts.get(d.stage) ?? 0) + 1;
+      counts.set(d.stage, next);
+      map.set(d.id, `${d.stage}.${next}`);
+    }
+    return map;
+  }, [drills]);
+
   const sections = useMemo<ScoreSection[]>(() => {
-    if (viewMode === 'drills') return drills;
+    if (viewMode === 'drills') {
+      return drillStage === 'all' ? drills : drills.filter((d) => d.stage === drillStage);
+    }
     return viewMode === 'compact' ? score.compactSections : score.fullSections;
-  }, [drills, score, viewMode]);
+  }, [drillStage, drills, score, viewMode]);
 
   const playSequence = useMemo<PlaybackStep[]>(() => {
     const seq: PlaybackStep[] = [];
@@ -241,7 +282,10 @@ export function ScoresPage() {
           }
 
           const step = seqRef.current[seqIdxRef.current];
-          const measure = scoreRef.current.measures.get(step.measureNum);
+          const secObj =
+            sectionsRef.current.find((s) => s.id === step.sectionId) ??
+            scoreRef.current.drills?.find((d) => d.id === step.sectionId);
+          const measure = getSectionMeasure(scoreRef.current, secObj, step.measureNum);
           const slot = slotRef.current;
           const t = nextSlotTimeRef.current;
 
@@ -363,22 +407,38 @@ export function ScoresPage() {
     (nextMode: ViewMode) => {
       stopPlayback();
       setViewMode(nextMode);
-      const nextSections =
-        nextMode === 'drills'
-          ? drills
-          : nextMode === 'compact'
-            ? score.compactSections
-            : score.fullSections;
+      if (nextMode === 'drills') {
+        setDrillStage(1);
+        loopRef.current = true;
+        setLoopSection(true);
+        const stageOneDrills = drills.filter((d) => d.stage === 1);
+        const first = stageOneDrills[0] ?? drills[0];
+        if (first) {
+          setActiveSectionId(first.id);
+          setActiveMeasureNum(first.measures[0]);
+        }
+        return;
+      }
+      const nextSections = nextMode === 'compact' ? score.compactSections : score.fullSections;
       if (nextSections[0]) {
         setActiveSectionId(nextSections[0].id);
         setActiveMeasureNum(nextSections[0].measures[0]);
       }
-      if (nextMode === 'drills') {
-        loopRef.current = true;
-        setLoopSection(true);
-      }
     },
     [drills, score.compactSections, score.fullSections, stopPlayback],
+  );
+
+  const handleDrillStageChange = useCallback(
+    (nextStage: DrillStage | 'all') => {
+      stopPlayback();
+      setDrillStage(nextStage);
+      const nextDrills = nextStage === 'all' ? drills : drills.filter((d) => d.stage === nextStage);
+      if (nextDrills[0]) {
+        setActiveSectionId(nextDrills[0].id);
+        setActiveMeasureNum(nextDrills[0].measures[0]);
+      }
+    },
+    [drills, stopPlayback],
   );
 
   const toggleDrillMastered = useCallback(
@@ -416,7 +476,9 @@ export function ScoresPage() {
     [drills, masteredDrills, score.id],
   );
 
-  const activeMeasure = score.measures.get(activeMeasureNum);
+  const activeSection =
+    sections.find((s) => s.id === activeSectionId) ?? drills.find((d) => d.id === activeSectionId);
+  const activeMeasure = getSectionMeasure(score, activeSection, activeMeasureNum);
   const statusChord =
     countInBeat !== null
       ? 'In…'
@@ -671,6 +733,48 @@ export function ScoresPage() {
         </div>
       </section>
 
+      {/* Drills Stage Stepper */}
+      {viewMode === 'drills' && drills.length > 0 && (
+        <nav className="stage-stepper no-print" aria-label="Drill stages">
+          <div className="stage-stepper-pills" role="group" aria-label="Filter drills by stage">
+            {DRILL_STAGE_META.map(({ stage, shortLabel }) => {
+              const stageDrills = drills.filter((d) => d.stage === stage);
+              if (stageDrills.length === 0) return null;
+              const done = stageDrills.filter((d) =>
+                Boolean(masteredDrills[`${score.id}:${d.id}`]),
+              ).length;
+              const allDone = done === stageDrills.length;
+              return (
+                <button
+                  key={stage}
+                  id={`drill-stage-${stage}`}
+                  type="button"
+                  className={`stage-pill${allDone ? ' is-mastered' : ''}`}
+                  aria-pressed={drillStage === stage}
+                  onClick={() => handleDrillStageChange(stage)}
+                >
+                  {shortLabel} ({done}/{stageDrills.length})
+                </button>
+              );
+            })}
+            <button
+              id="drill-stage-all"
+              type="button"
+              className="stage-pill"
+              aria-pressed={drillStage === 'all'}
+              onClick={() => handleDrillStageChange('all')}
+            >
+              All
+            </button>
+          </div>
+          {drillStage !== 'all' && (
+            <span className="stage-stepper-label">
+              {DRILL_STAGE_META.find((m) => m.stage === drillStage)?.label}
+            </span>
+          )}
+        </nav>
+      )}
+
       {/* Collapsible Guitar Sound Config */}
       {showSoundPanel && (
         <GuitarSoundPanel
@@ -719,7 +823,7 @@ export function ScoresPage() {
         className="tab-sections"
         aria-label={viewMode === 'drills' ? 'Song mastery drills' : 'Guitar tablature'}
       >
-        {sections.map((sec, secIdx) => {
+        {sections.map((sec) => {
           const drill = isScoreDrill(sec) ? sec : null;
           const isMastered = drill ? Boolean(masteredDrills[`${score.id}:${drill.id}`]) : false;
 
@@ -727,7 +831,7 @@ export function ScoresPage() {
           for (let i = 0; i < sec.measures.length; i += 2) {
             const chunk = sec.measures
               .slice(i, i + 2)
-              .map((num) => score.measures.get(num))
+              .map((num) => getSectionMeasure(score, sec, num))
               .filter((m): m is TabMeasure => Boolean(m));
             if (chunk.length > 0) pairs.push(chunk);
           }
@@ -741,7 +845,9 @@ export function ScoresPage() {
               <div className="tab-section-head">
                 <div className="tab-section-title-row">
                   {drill && (
-                    <span className="drill-step-num">{String(secIdx + 1).padStart(2, '0')}</span>
+                    <span className="drill-step-num">
+                      {drillStepLabels.get(drill.id) ?? `${drill.stage}.1`}
+                    </span>
                   )}
                   <h2>{sec.title}</h2>
                   <span className="tab-section-badge">{sec.badge}</span>

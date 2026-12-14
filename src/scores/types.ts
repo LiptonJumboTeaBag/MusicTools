@@ -46,13 +46,19 @@ export interface ScoreSection {
   repeats?: number;
 }
 
+export type DrillStage = 1 | 2 | 3 | 4 | 5;
+
 export interface ScoreDrill extends ScoreSection {
+  stage: DrillStage;
+  stageLabel: string;
   /** Concise focus tags (e.g., "C#m · F#m · Bm · F") */
   focus: string;
   /** Recommended starting practice tempo in BPM */
   startBpm: number;
   /** Target song tempo in BPM */
   targetBpm: number;
+  /** Optional newly authored drill measures; if omitted, measures resolve from score.measures */
+  customMeasures?: TabMeasure[];
 }
 
 export interface GuitarScore {

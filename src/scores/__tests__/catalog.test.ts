@@ -67,25 +67,61 @@ describe('SCORES_CATALOG', () => {
     expect(compactUnique).toEqual(allUnique);
   });
 
-  it('defines progressive drills with valid measures, unique IDs, and startBpm <= targetBpm', () => {
-    const drills = ONE_MORE_TIME_SCORE.drills ?? [];
-    expect(drills.length).toBeGreaterThanOrEqual(6);
+  it('renames vamp sections cleanly to Interlude and Outro Interlude', () => {
+    const compactInterlude = ONE_MORE_TIME_SCORE.compactSections.find((s) => s.id === 'interlude');
+    expect(compactInterlude?.title).toBe('Interlude');
+    expect(compactInterlude?.measures).toEqual([28, 29, 30]);
 
+    const outroInterlude = ONE_MORE_TIME_SCORE.fullSections.find((s) => s.id === 'outro-interlude');
+    expect(outroInterlude?.title).toBe('Outro Interlude');
+    expect(outroInterlude?.measures).toEqual([78, 79, 80, 81, 82]);
+  });
+
+  it('defines 14 progressive drills across 5 ordered stages with valid custom and song measures', () => {
+    const drills = ONE_MORE_TIME_SCORE.drills ?? [];
+    expect(drills.length).toBe(14);
+
+    const stagesSeen = new Set<number>();
+    let prevStage = 0;
     const ids = new Set<string>();
+
     for (const drill of drills) {
       expect(ids.has(drill.id), `duplicate drill id ${drill.id}`).toBe(false);
       ids.add(drill.id);
+      expect(drill.stage).toBeGreaterThanOrEqual(prevStage);
+      prevStage = drill.stage;
+      stagesSeen.add(drill.stage);
+
+      expect(drill.stageLabel.length).toBeGreaterThan(0);
       expect(drill.measures.length).toBeGreaterThanOrEqual(2);
       expect(drill.startBpm).toBeGreaterThanOrEqual(36);
       expect(drill.startBpm).toBeLessThanOrEqual(drill.targetBpm);
       expect(drill.targetBpm).toBeLessThanOrEqual(110);
       expect(drill.focus.length).toBeGreaterThan(0);
 
-      for (const num of drill.measures) {
-        const m = ONE_MORE_TIME_SCORE.measures.get(num);
-        expect(m, `measure ${num} in drill ${drill.id}`).toBeDefined();
-        expect(m?.events.length ?? 0, `non-empty measure ${num}`).toBeGreaterThan(0);
+      if (drill.stage <= 4) {
+        expect(drill.customMeasures, `customMeasures on ${drill.id}`).toBeDefined();
+        const customMap = new Map(drill.customMeasures!.map((m) => [m.num, m]));
+        for (const num of drill.measures) {
+          const cm = customMap.get(num);
+          expect(cm, `custom measure ${num} in ${drill.id}`).toBeDefined();
+          const totalSlots = cm!.events.reduce((acc, ev) => acc + ev.slots, 0);
+          expect(totalSlots, `slots in ${drill.id} m${num}`).toBe(8);
+          for (const mark of cm!.chords) {
+            const voicing = ONE_MORE_TIME_SCORE.resolveChordVoicing(mark.label, cm!.num);
+            expect(voicing, `voicing for ${mark.label} in ${drill.id} m${cm!.num}`).not.toBeNull();
+          }
+        }
+      } else {
+        expect(drill.customMeasures).toBeUndefined();
+        for (const num of drill.measures) {
+          const m = ONE_MORE_TIME_SCORE.measures.get(num);
+          expect(m, `measure ${num} in drill ${drill.id}`).toBeDefined();
+          expect(m?.events.length ?? 0, `non-empty measure ${num}`).toBeGreaterThan(0);
+        }
       }
     }
+
+    expect([...stagesSeen].sort((a, b) => a - b)).toEqual([1, 2, 3, 4, 5]);
   });
 });

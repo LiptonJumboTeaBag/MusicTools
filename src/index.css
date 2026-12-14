@@ -1061,6 +1061,67 @@ h2 {
   background: var(--tune-good-soft);
 }
 
+/* Drills Stage Stepper */
+.stage-stepper {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 12px;
+  padding: 7px 12px;
+  background: var(--paper-elevated);
+  border: 1px solid var(--rule);
+  border-radius: 8px;
+}
+
+.stage-stepper-pills {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+.stage-pill {
+  appearance: none;
+  border: 1px solid var(--rule);
+  background: var(--paper);
+  color: var(--muted);
+  font-family: var(--font-mono);
+  font-size: 0.74rem;
+  font-weight: 500;
+  padding: 4px 9px;
+  border-radius: 5px;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: border-color 0.14s ease, color 0.14s ease, background 0.14s ease;
+}
+
+.stage-pill:hover {
+  border-color: var(--muted);
+  color: var(--ink);
+}
+
+.stage-pill[aria-pressed="true"] {
+  border-color: var(--accent);
+  background: var(--accent);
+  color: var(--paper);
+  font-weight: 600;
+}
+
+.stage-pill.is-mastered:not([aria-pressed="true"]) {
+  border-color: var(--tune-good);
+  color: var(--tune-good);
+  background: var(--tune-good-soft);
+}
+
+.stage-stepper-label {
+  font-family: var(--font-mono);
+  font-size: 0.72rem;
+  color: var(--muted);
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
 .tab-sections {
   display: flex;
   flex-direction: column;

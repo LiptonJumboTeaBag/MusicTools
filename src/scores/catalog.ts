@@ -214,8 +214,7 @@ const CHORD_BY_NAME = new Map(ONE_MORE_TIME_CHORDS.map((c) => [c.name, c]));
 const BRIDGE_G_VOICING: ChordVoicing = { name: 'G', frets: [3, -1, 0, 0, 0, 3], baseFret: 1 };
 const BRIDGE_F_VOICING: ChordVoicing = { name: 'F', frets: [1, -1, 3, -1, 1, 1], baseFret: 1 };
 
-function parseMeasure(raw: RawMeasureTuple): TabMeasure {
-  const [num, bar, data] = raw;
+function parseEvents(data: string): TabEvent[] {
   const events: TabEvent[] = [];
   let pos = 0;
 
@@ -237,12 +236,28 @@ function parseMeasure(raw: RawMeasureTuple): TabMeasure {
     }
   }
 
+  return events;
+}
+
+function parseMeasure(raw: RawMeasureTuple): TabMeasure {
+  const [num, bar, data] = raw;
   return {
     num,
     bar,
-    events,
+    events: parseEvents(data),
     chords: ONE_MORE_TIME_CHORD_MAP[data] ?? [],
   };
+}
+
+function buildCustomMeasures(
+  raws: Array<[number, BarlineKind, string, TabChordMark[]]>,
+): TabMeasure[] {
+  return raws.map(([num, bar, data, chords]) => ({
+    num,
+    bar,
+    events: parseEvents(data),
+    chords,
+  }));
 }
 
 /**
@@ -270,7 +285,7 @@ const COMPACT_SECTIONS: ScoreSection[] = [
     badge: 'm20–27',
     measures: [20, 21, 22, 23, 24, 25, 26, 27],
   },
-  { id: 'vamp', title: 'G–A–G Vamp', badge: 'm28–30', measures: [28, 29, 30] },
+  { id: 'interlude', title: 'Interlude', badge: 'm28–30', measures: [28, 29, 30] },
   { id: 'bridge', title: 'Bridge', badge: 'm50–53', measures: [50, 51, 52, 53] },
   { id: 'outro', title: 'Outro', badge: 'm83–85', measures: [83, 84, 85] },
 ];
@@ -327,8 +342,8 @@ const FULL_SECTIONS: ScoreSection[] = [
     measures: [66, 67, 68, 69, 70, 71, 72, 73, 74, 75, 76, 77],
   },
   {
-    id: 'final-vamp',
-    title: 'Final Vamp',
+    id: 'outro-interlude',
+    title: 'Outro Interlude',
     badge: 'm78–82',
     measures: [78, 79, 80, 81, 82],
   },
@@ -336,79 +351,324 @@ const FULL_SECTIONS: ScoreSection[] = [
 ];
 
 /**
- * Progressive drills ordered from core pedal grooves and barre bottlenecks
- * to the two hardest section-transition seams so the player can stitch the
- * entire song together smoothly at 60 BPM.
+ * 5-stage progressive learning path (14 purpose-built drills):
+ * Stage 1 (RH Autopilot) -> Stage 2 (LH Shapes) -> Stage 3 (Voice-Leading)
+ * -> Stage 4 (Skeletons) -> Stage 5 (Full Seams).
  */
 const ONE_MORE_TIME_DRILLS: ScoreDrill[] = [
+  // Stage 1: RH Autopilot (open strings)
   {
-    id: 'drill-intro-pedal',
-    title: 'High Pedal Cliché',
-    badge: 'm2–3',
-    focus: 'Frets 5–9 · Open A Pedal',
-    startBpm: 44,
-    targetBpm: 60,
-    measures: [2, 3],
+    id: 'drill-rh-pedal',
+    stage: 1,
+    stageLabel: 'RH Autopilot',
+    title: 'Pedal Pinch (A ↔ D)',
+    badge: 'Open · 2 bars',
+    focus: 'G1 (55%) · 5↔4 Thumb',
+    startBpm: 48,
+    targetBpm: 66,
+    measures: [1, 2],
+    customMeasures: buildCustomMeasures([
+      [1, '', 'e:2/0+5/0 e:3/0 e:1/0+2/0 e:5/0 e:2/0+5/0 e:3/0 e:1/0+2/0 e:5/0', []],
+      [2, '', 'e:1/0+2/0+3/0+4/0 e:3/0 e:1/0+2/0 e:4/0 e:1/0+2/0+3/0+4/0 e:3/0 e:1/0+2/0 e:4/0', []],
+    ]),
   },
   {
-    id: 'drill-verse-bass',
-    title: 'Verse Bass Shift',
-    badge: 'm4–5',
-    focus: 'A→D Pedal · Stretch to 9',
-    startBpm: 46,
-    targetBpm: 60,
-    measures: [4, 5],
+    id: 'drill-rh-chorus',
+    stage: 1,
+    stageLabel: 'RH Autopilot',
+    title: 'Chorus Alt-Bass',
+    badge: 'Open · 2 bars',
+    focus: 'G2 (22%) · 5↔4 / 6↔4',
+    startBpm: 48,
+    targetBpm: 66,
+    measures: [1, 2],
+    customMeasures: buildCustomMeasures([
+      [1, '', 'e:2/0+3/0+5/0 e:4/0 e:2/0+3/0 e:4/0 e:2/0+3/0+5/0 e:4/0 e:2/0+3/0 e:4/0', []],
+      [2, '', 'e:2/0+3/0+6/0 e:4/0 e:2/0+3/0 e:4/0 e:2/0+3/0+6/0 e:4/0 e:1/0 e:6/0', []],
+    ]),
   },
   {
-    id: 'drill-barre-cascade',
-    title: 'Barre Cascade',
-    badge: 'm8–9',
-    focus: 'C#m · F#m · Bm · F',
+    id: 'drill-rh-broken',
+    stage: 1,
+    stageLabel: 'RH Autopilot',
+    title: 'Broken Arp & Sweep',
+    badge: 'Open · 2 bars',
+    focus: 'G3 (11%) · m53 p-a-m-i',
+    startBpm: 48,
+    targetBpm: 64,
+    measures: [1, 2],
+    customMeasures: buildCustomMeasures([
+      [1, '', 'e:5/0 e:3/0 e:1/0 e:5/0 e:6/0 e:4/0 e:1/0+2/0+3/0 e:4/0', []],
+      [2, '', 'e:6/0 e:4/0 e:1/0+2/0 e:4/0 e:6/0 e:1/0 e:2/0 e:3/0', []],
+    ]),
+  },
+
+  // Stage 2: LH Shapes (simplified rhythms)
+  {
+    id: 'drill-lh-high',
+    stage: 2,
+    stageLabel: 'LH Shapes',
+    title: 'High-Neck Grips',
+    badge: 'Frets 5–9',
+    focus: 'Aadd9 · A+(add9) · Dmaj7 · Dm6',
     startBpm: 40,
     targetBpm: 60,
-    measures: [8, 9],
+    measures: [1, 2],
+    customMeasures: buildCustomMeasures([
+      [
+        1,
+        '',
+        'h:1/7+2/5+3/6+5/0 h:1/7+2/6+3/6+5/0',
+        [
+          { slot: 0, label: 'Aadd9' },
+          { slot: 4, label: 'A+(add9)' },
+        ],
+      ],
+      [
+        2,
+        '',
+        'h:1/9+2/7+3/7+4/0 h:1/7+2/6+3/7+4/0',
+        [
+          { slot: 0, label: 'Dmaj7' },
+          { slot: 4, label: 'Dm6' },
+        ],
+      ],
+    ]),
   },
   {
-    id: 'drill-chorus-walkdown',
-    title: 'Chorus Walkdown',
-    badge: 'm20–21',
-    focus: 'A · Amaj7 · G · F#',
-    startBpm: 46,
+    id: 'drill-lh-barres',
+    stage: 2,
+    stageLabel: 'LH Shapes',
+    title: 'Barre Cascade',
+    badge: '4fr → 1fr',
+    focus: 'C#m · F#m · Bm · F',
+    startBpm: 38,
     targetBpm: 60,
-    measures: [20, 21],
+    measures: [1, 2],
+    customMeasures: buildCustomMeasures([
+      [
+        1,
+        '',
+        'h:1/4+2/5+3/6+4/6+5/4 h:1/2+2/2+3/2+4/4+6/2',
+        [
+          { slot: 0, label: 'C#m' },
+          { slot: 4, label: 'F#m' },
+        ],
+      ],
+      [
+        2,
+        '',
+        'h:1/2+2/3+3/4+4/4+5/2 h:1/1+2/1+3/2+4/3+5/3+6/1',
+        [
+          { slot: 0, label: 'Bm' },
+          { slot: 4, label: 'F' },
+        ],
+      ],
+    ]),
   },
   {
-    id: 'drill-bm-cliche',
-    title: 'Bm Line Cliché',
-    badge: 'm22–23',
-    focus: 'Bm · Bm(maj7) · Bm7 · E',
-    startBpm: 46,
+    id: 'drill-lh-escape',
+    stage: 2,
+    stageLabel: 'LH Shapes',
+    title: 'Escape-Beat Shifts',
+    badge: 'Open 5/0 Shift',
+    focus: 'Bm → [5/0] → F · Bm7 → E',
+    startBpm: 42,
     targetBpm: 60,
-    measures: [22, 23],
+    measures: [1, 2],
+    customMeasures: buildCustomMeasures([
+      [
+        1,
+        '',
+        'q:2/3+3/4+5/2 e:1/2 e:5/0 q:2/1+3/2+6/1 e:1/1 e:5/0',
+        [
+          { slot: 0, label: 'Bm' },
+          { slot: 4, label: 'F' },
+        ],
+      ],
+      [
+        2,
+        '',
+        'q:1/2+3/2+5/2 e:1/2 e:5/0 q:1/0+2/0+3/1+6/0 e:4/2 e:5/0',
+        [
+          { slot: 0, label: 'Bm7' },
+          { slot: 4, label: 'E' },
+        ],
+      ],
+    ]),
   },
+
+  // Stage 3: Voice-Leading
   {
-    id: 'drill-bridge-changes',
-    title: 'Bridge Quick Changes',
-    badge: 'm50–53',
-    focus: 'Am · G · F#m7b5 · Esus4',
+    id: 'drill-vl-high',
+    stage: 3,
+    stageLabel: 'Voice-Leading',
+    title: 'High-Neck B-Line',
+    badge: 'B: 5→6→7→6',
+    focus: 'Static G/e · Moving B-String',
     startBpm: 44,
     targetBpm: 60,
-    measures: [50, 51, 52, 53],
+    measures: [1, 2],
+    customMeasures: buildCustomMeasures([
+      [
+        1,
+        '',
+        'q:2/5+5/0 q:1/7+2/5+3/6 q:2/6+5/0 q:1/7+2/6+3/6',
+        [
+          { slot: 0, label: 'Aadd9' },
+          { slot: 4, label: 'A+(add9)' },
+        ],
+      ],
+      [
+        2,
+        '',
+        'q:2/7+5/0 q:1/7+2/7+3/7 q:2/6+5/0 q:1/7+2/6+3/7',
+        [
+          { slot: 0, label: 'D6/A' },
+          { slot: 4, label: 'Dm6/A' },
+        ],
+      ],
+    ]),
+  },
+  {
+    id: 'drill-vl-bm',
+    stage: 3,
+    stageLabel: 'Voice-Leading',
+    title: 'Bm Chromatic Line',
+    badge: 'G: 4→3→2→1',
+    focus: 'Drop String 2 · Walk G-String',
+    startBpm: 44,
+    targetBpm: 60,
+    measures: [1, 2],
+    customMeasures: buildCustomMeasures([
+      [
+        1,
+        '',
+        'q:3/4+5/2 q:1/2+3/4 q:3/3+5/2 q:1/2+3/3',
+        [
+          { slot: 0, label: 'Bm' },
+          { slot: 4, label: 'Bm(maj7)' },
+        ],
+      ],
+      [
+        2,
+        '',
+        'q:3/2+5/2 e:1/2 e:5/0 q:3/1+6/0 q:1/0+2/0+3/1',
+        [
+          { slot: 0, label: 'Bm7' },
+          { slot: 4, label: 'E' },
+        ],
+      ],
+    ]),
+  },
+
+  // Stage 4: Skeletons
+  {
+    id: 'drill-sk-verse',
+    stage: 4,
+    stageLabel: 'Skeletons',
+    title: 'Verse Outer Voices',
+    badge: 'm4–5 Reduced',
+    focus: 'Bass Pedal + Top Dyads',
+    startBpm: 48,
+    targetBpm: 60,
+    measures: [1, 2],
+    customMeasures: buildCustomMeasures([
+      [
+        1,
+        '',
+        'q:2/5+5/0 e:1/7+2/5 e:5/0 q:2/6+5/0 e:1/7+2/6 e:5/0',
+        [
+          { slot: 0, label: 'Aadd9' },
+          { slot: 4, label: 'A+(add9)' },
+        ],
+      ],
+      [
+        2,
+        '',
+        'q:1/9+2/7+4/0 e:1/9+2/7 e:4/0 q:1/7+2/6+4/0 e:1/7+2/6 e:4/0',
+        [
+          { slot: 0, label: 'Dmaj7' },
+          { slot: 4, label: 'Dm6' },
+        ],
+      ],
+    ]),
+  },
+  {
+    id: 'drill-sk-bridge',
+    stage: 4,
+    stageLabel: 'Skeletons',
+    title: 'Bridge Rhythm Shift',
+    badge: 'm51–53 Reduced',
+    focus: 'Am → G → F#m7b5 · Esus4 → E',
+    startBpm: 42,
+    targetBpm: 60,
+    measures: [51, 52],
+    customMeasures: buildCustomMeasures([
+      [
+        51,
+        '',
+        'q:2/1+3/2+4/2+5/0 q:2/0+3/0+4/0+6/3 h:2/1+3/2+4/2+6/2',
+        [
+          { slot: 0, label: 'Am' },
+          { slot: 2, label: 'G' },
+          { slot: 4, label: 'F#m7b5' },
+        ],
+      ],
+      [
+        52,
+        '',
+        'h:1/1+2/1+4/3+6/1 q:1/0+2/0+3/2+4/2+5/2+6/0 q:1/0+2/0+3/1+4/2+5/2+6/0',
+        [
+          { slot: 0, label: 'F' },
+          { slot: 4, label: 'Esus4' },
+          { slot: 6, label: 'E' },
+        ],
+      ],
+    ]),
+  },
+
+  // Stage 5: Full Seams (actual song measures)
+  {
+    id: 'drill-seam-blind',
+    stage: 5,
+    stageLabel: 'Full Seams',
+    title: 'Blind-Leap Seam',
+    badge: 'm9–12',
+    focus: 'F → C#m · F → Aadd9',
+    startBpm: 40,
+    targetBpm: 60,
+    measures: [9, 10, 11, 12],
   },
   {
     id: 'drill-seam-chorus',
-    title: 'Seam · Verse → Chorus',
-    badge: 'm18–21',
-    focus: '1st-Fret F Hold → Open A',
+    stage: 5,
+    stageLabel: 'Full Seams',
+    title: 'Chorus Workhorse',
+    badge: 'm20–23',
+    focus: '48% of Song · Full Loop',
     startBpm: 44,
     targetBpm: 60,
-    measures: [18, 19, 20, 21],
+    measures: [20, 21, 22, 23],
+  },
+  {
+    id: 'drill-seam-bridge',
+    stage: 5,
+    stageLabel: 'Full Seams',
+    title: 'Bridge → Chorus',
+    badge: 'm50–54',
+    focus: '1-Beat Shift + p-a-m-i → A',
+    startBpm: 44,
+    targetBpm: 60,
+    measures: [50, 51, 52, 53, 54],
   },
   {
     id: 'drill-seam-leap',
-    title: 'Seam · Vamp → High Verse',
+    stage: 5,
+    stageLabel: 'Full Seams',
+    title: 'Interlude → High Verse',
     badge: 'm29–32',
-    focus: '3rd-Fret G → 5th-Fret Aadd9',
+    focus: '3rd-Fret G Hold → 5fr Aadd9',
     startBpm: 44,
     targetBpm: 60,
     measures: [29, 30, 31, 32],
