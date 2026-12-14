@@ -6,6 +6,11 @@ on:
       - main
       - setup/environment
   pull_request:
+    types:
+      - opened
+      - synchronize
+      - reopened
+      - closed
     branches:
       - main
       - setup/environment
@@ -21,10 +26,10 @@ concurrency:
 
 jobs:
   build:
+    if: github.event.action != 'closed'
     runs-on: ubuntu-latest
     permissions:
       contents: read
-      pull-requests: write
     steps:
       - name: Checkout (SHA-256 compatible)
         env:
@@ -66,42 +71,8 @@ jobs:
         with:
           name: pr-${{ github.event.pull_request.number }}-screenshots
           path: dist/__preview__/*.png
-          retention-days: 14
-
-      - name: Post or update PR preview summary comment
-        if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          GH_REPO: ${{ github.repository }}
-          PR_NUMBER: ${{ github.event.pull_request.number }}
-          COMMIT_SHA: ${{ github.event.pull_request.head.sha }}
-          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
-        run: |
-          set -euo pipefail
-          MARKER="<!-- musictools-pr-preview -->"
-          SHORT_SHA="${COMMIT_SHA:0:7}"
-
-          BODY=$(cat <<EOF
-          ${MARKER}
-          ### PR Preview & Verification (\`${SHORT_SHA}\`)
-
-          - **Unit Tests & Lint**: Passed
-          - **Production Build**: Passed
-          - **Browser Smoke Check (Drills & Scores)**: Passed (0 console/HTTP errors)
-          - **Screenshots**: Download **\`pr-${PR_NUMBER}-screenshots\`** from the [workflow run artifacts](${RUN_URL}#artifacts) (\`preview-drills.png\`, \`preview-scores.png\`, \`preview-scores-drills.png\`, \`preview-scores-drills-lh.png\`)
-
-          _Production \`github-pages\` remains locked to the default branch and deploys automatically upon merge._
-          EOF
-          )
-
-          EXISTING_ID=$(gh api "repos/${GH_REPO}/issues/${PR_NUMBER}/comments" \
-            --jq ".[] | select(.body | contains(\"${MARKER}\")) | .id" | head -n 1 || true)
-
-          if [ -n "$EXISTING_ID" ]; then
-            gh api -X PATCH "repos/${GH_REPO}/issues/comments/${EXISTING_ID}" -f body="$BODY" >/dev/null
-          else
-            gh api -X POST "repos/${GH_REPO}/issues/${PR_NUMBER}/comments" -f body="$BODY" >/dev/null
-          fi
+          retention-days: 1
+          if-no-files-found: error
 
       - name: Configure GitHub Pages
         if: github.event_name != 'pull_request'
@@ -112,6 +83,261 @@ jobs:
         uses: actions/upload-pages-artifact@v3
         with:
           path: dist
+
+  pr-preview-comment:
+    needs: build
+    if: github.event_name == 'pull_request' && github.event.action != 'closed' && github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      pull-requests: write
+    concurrency:
+      group: pr-preview-assets
+      cancel-in-progress: false
+    steps:
+      - name: Download PR preview screenshots artifact
+        uses: actions/download-artifact@v4
+        with:
+          name: pr-${{ github.event.pull_request.number }}-screenshots
+          path: _preview_pngs
+
+      - name: Validate PNG screenshots & publish to isolated pr-preview-assets branch
+        id: publish_assets
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_REPO: ${{ github.repository }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          COMMIT_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          set -euo pipefail
+          shopt -s nullglob dotglob
+
+          PNG_FILES=(_preview_pngs/*)
+          if [ "${#PNG_FILES[@]}" -eq 0 ]; then
+            echo "Error: no files found in _preview_pngs/" >&2
+            exit 1
+          fi
+
+          for f in "${PNG_FILES[@]}"; do
+            if [ -L "$f" ] || [ ! -f "$f" ]; then
+              echo "Error: non-regular file or symlink rejected: $f" >&2
+              exit 1
+            fi
+            base=$(basename "$f")
+            if ! [[ "$base" =~ ^[A-Za-z0-9][A-Za-z0-9._-]*\.png$ ]]; then
+              echo "Error: non-PNG or unsafe filename rejected: $base" >&2
+              exit 1
+            fi
+            magic=$(od -An -tx1 -N8 "$f" | tr -d ' \n')
+            if [ "$magic" != "89504e470d0a1a0a" ]; then
+              echo "Error: invalid PNG signature in $base ($magic)" >&2
+              exit 1
+            fi
+          done
+
+          ASSETS_DIR="${PWD}/_assets_repo"
+          AUTH=$(printf 'x-access-token:%s' "$GH_TOKEN" | base64 -w0)
+          SHORT_SHA="${COMMIT_SHA:0:7}"
+          ASSETS_SHA=""
+
+          for attempt in 1 2 3 4 5; do
+            rm -rf "$ASSETS_DIR"
+            mkdir -p "$ASSETS_DIR"
+            git -C "$ASSETS_DIR" init --object-format=sha256 -b main . >/dev/null
+            git -C "$ASSETS_DIR" config user.name "github-actions[bot]"
+            git -C "$ASSETS_DIR" config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git -C "$ASSETS_DIR" remote add origin "https://github.com/${GH_REPO}.git"
+
+            set +e
+            git -C "$ASSETS_DIR" -c "http.https://github.com/.extraheader=AUTHORIZATION: basic ${AUTH}" \
+              ls-remote --exit-code --heads origin pr-preview-assets >/dev/null 2>&1
+            LS_STATUS=$?
+            set -e
+
+            if [ "$LS_STATUS" -eq 0 ]; then
+              git -C "$ASSETS_DIR" -c "http.https://github.com/.extraheader=AUTHORIZATION: basic ${AUTH}" \
+                fetch --no-tags --depth=1 origin pr-preview-assets
+              git -C "$ASSETS_DIR" checkout -B pr-preview-assets FETCH_HEAD
+            elif [ "$LS_STATUS" -eq 2 ]; then
+              git -C "$ASSETS_DIR" checkout --orphan pr-preview-assets
+              git -C "$ASSETS_DIR" rm -rf . >/dev/null 2>&1 || true
+            else
+              echo "Error: ls-remote failed with exit status ${LS_STATUS}" >&2
+              exit "$LS_STATUS"
+            fi
+
+            rm -rf "${ASSETS_DIR}/pr-${PR_NUMBER}"
+            mkdir -p "${ASSETS_DIR}/pr-${PR_NUMBER}"
+            cp -- "${PNG_FILES[@]}" "${ASSETS_DIR}/pr-${PR_NUMBER}/"
+
+            git -C "$ASSETS_DIR" add -A -- "pr-${PR_NUMBER}"
+            if git -C "$ASSETS_DIR" diff --cached --quiet; then
+              ASSETS_SHA=$(git -C "$ASSETS_DIR" rev-parse HEAD)
+              break
+            fi
+
+            git -C "$ASSETS_DIR" commit -m "chore(pr-preview): update screenshots for PR #${PR_NUMBER} (${SHORT_SHA})"
+            if git -C "$ASSETS_DIR" -c "http.https://github.com/.extraheader=AUTHORIZATION: basic ${AUTH}" \
+              push origin HEAD:refs/heads/pr-preview-assets; then
+              ASSETS_SHA=$(git -C "$ASSETS_DIR" rev-parse HEAD)
+              break
+            fi
+
+            if [ "$attempt" -eq 5 ]; then
+              echo "Error: failed to push pr-preview-assets after 5 attempts" >&2
+              exit 1
+            fi
+            echo "Push conflict on pr-preview-assets (attempt ${attempt}/5); retrying..."
+            sleep 2
+          done
+
+          if [ -z "$ASSETS_SHA" ]; then
+            echo "Error: failed to determine ASSETS_SHA" >&2
+            exit 1
+          fi
+          echo "assets_sha=${ASSETS_SHA}" >> "$GITHUB_OUTPUT"
+
+      - name: Post or update inline PR preview comment
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_REPO: ${{ github.repository }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          COMMIT_SHA: ${{ github.event.pull_request.head.sha }}
+          ASSETS_SHA: ${{ steps.publish_assets.outputs.assets_sha }}
+        run: |
+          set -euo pipefail
+          shopt -s nullglob
+
+          MARKER="<!-- musictools-pr-preview -->"
+          SHORT_SHA="${COMMIT_SHA:0:7}"
+          COMMENT_FILE="${PWD}/_pr_preview_comment.md"
+
+          title_for_file() {
+            case "$1" in
+              preview-drills.png) echo "Drills Studio" ;;
+              preview-scores.png) echo "Scores · Compact" ;;
+              preview-scores-drills.png) echo "Scores · Drills (Stage 1 RH)" ;;
+              preview-scores-drills-lh.png) echo "Scores · Drills (Stage 2 LH)" ;;
+              *) echo "$1" ;;
+            esac
+          }
+
+          ordered_files=()
+          for preferred in \
+            preview-drills.png \
+            preview-scores.png \
+            preview-scores-drills.png \
+            preview-scores-drills-lh.png; do
+            if [ -f "_preview_pngs/${preferred}" ]; then
+              ordered_files+=("$preferred")
+            fi
+          done
+
+          for f in _preview_pngs/*.png; do
+            base=$(basename "$f")
+            case "$base" in
+              preview-drills.png|preview-scores.png|preview-scores-drills.png|preview-scores-drills-lh.png)
+                ;;
+              *)
+                ordered_files+=("$base")
+                ;;
+            esac
+          done
+
+          {
+            printf '%s\n' "$MARKER"
+            printf '### PR Preview & Verification (`%s`)\n\n' "$SHORT_SHA"
+            printf '%s\n' '- **Unit Tests & Lint**: Passed'
+            printf '%s\n' '- **Production Build**: Passed'
+            printf '%s\n\n' '- **Browser Smoke Check (Drills & Scores)**: Passed (0 console/HTTP errors)'
+            for filename in "${ordered_files[@]}"; do
+              title=$(title_for_file "$filename")
+              url="https://raw.githubusercontent.com/${GH_REPO}/${ASSETS_SHA}/pr-${PR_NUMBER}/${filename}"
+              printf '#### %s\n' "$title"
+              printf '![%s](%s)\n\n' "$title" "$url"
+            done
+            printf '%s\n' '_Production `github-pages` remains locked to the default branch and deploys automatically upon merge._'
+          } > "$COMMENT_FILE"
+
+          EXISTING_ID=$(gh api --paginate "repos/${GH_REPO}/issues/${PR_NUMBER}/comments" \
+            --jq ".[] | select((.body // \"\") | contains(\"${MARKER}\")) | .id" | head -n 1 || true)
+
+          if [ -n "$EXISTING_ID" ]; then
+            gh api -X PATCH "repos/${GH_REPO}/issues/comments/${EXISTING_ID}" -F "body=@${COMMENT_FILE}" >/dev/null
+          else
+            gh api -X POST "repos/${GH_REPO}/issues/${PR_NUMBER}/comments" -F "body=@${COMMENT_FILE}" >/dev/null
+          fi
+
+  cleanup-pr-preview:
+    if: github.event_name == 'pull_request' && github.event.action == 'closed' && github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    concurrency:
+      group: pr-preview-assets
+      cancel-in-progress: false
+    steps:
+      - name: Remove closed PR screenshots from pr-preview-assets branch
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_REPO: ${{ github.repository }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+        run: |
+          set -euo pipefail
+          ASSETS_DIR="${PWD}/_assets_repo"
+          AUTH=$(printf 'x-access-token:%s' "$GH_TOKEN" | base64 -w0)
+
+          for attempt in 1 2 3 4 5; do
+            rm -rf "$ASSETS_DIR"
+            mkdir -p "$ASSETS_DIR"
+            git -C "$ASSETS_DIR" init --object-format=sha256 -b main . >/dev/null
+            git -C "$ASSETS_DIR" config user.name "github-actions[bot]"
+            git -C "$ASSETS_DIR" config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git -C "$ASSETS_DIR" remote add origin "https://github.com/${GH_REPO}.git"
+
+            set +e
+            git -C "$ASSETS_DIR" -c "http.https://github.com/.extraheader=AUTHORIZATION: basic ${AUTH}" \
+              ls-remote --exit-code --heads origin pr-preview-assets >/dev/null 2>&1
+            LS_STATUS=$?
+            set -e
+
+            if [ "$LS_STATUS" -eq 2 ]; then
+              echo "Branch pr-preview-assets does not exist; nothing to clean up."
+              exit 0
+            elif [ "$LS_STATUS" -ne 0 ]; then
+              echo "Error: ls-remote failed with exit status ${LS_STATUS}" >&2
+              exit "$LS_STATUS"
+            fi
+
+            git -C "$ASSETS_DIR" -c "http.https://github.com/.extraheader=AUTHORIZATION: basic ${AUTH}" \
+              fetch --no-tags --depth=1 origin pr-preview-assets
+            git -C "$ASSETS_DIR" checkout -B pr-preview-assets FETCH_HEAD
+
+            if [ ! -d "${ASSETS_DIR}/pr-${PR_NUMBER}" ]; then
+              echo "Directory pr-${PR_NUMBER} not found on pr-preview-assets; nothing to clean up."
+              exit 0
+            fi
+
+            git -C "$ASSETS_DIR" rm -rf -- "pr-${PR_NUMBER}"
+            if git -C "$ASSETS_DIR" diff --cached --quiet; then
+              echo "No changes to commit for pr-${PR_NUMBER}."
+              exit 0
+            fi
+
+            git -C "$ASSETS_DIR" commit -m "chore(pr-preview): clean up screenshots for closed PR #${PR_NUMBER}"
+            if git -C "$ASSETS_DIR" -c "http.https://github.com/.extraheader=AUTHORIZATION: basic ${AUTH}" \
+              push origin HEAD:refs/heads/pr-preview-assets; then
+              echo "Cleaned up pr-${PR_NUMBER}/ from pr-preview-assets."
+              exit 0
+            fi
+
+            if [ "$attempt" -eq 5 ]; then
+              echo "Error: failed to push pr-preview-assets cleanup after 5 attempts" >&2
+              exit 1
+            fi
+            echo "Push conflict on pr-preview-assets cleanup (attempt ${attempt}/5); retrying..."
+            sleep 2
+          done
 
   deploy:
     if: github.event_name != 'pull_request'
