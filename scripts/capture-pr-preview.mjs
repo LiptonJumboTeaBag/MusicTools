@@ -73,10 +73,17 @@ async function main() {
       await page.waitForSelector('#score svg .abcjs-note', { timeout: 15000 });
       await page.screenshot({ path: join(OUT_DIR, 'preview-drills.png') });
 
-      // 2. Scores view
+      // 2. Scores view (Compact)
       await page.goto(`${BASE_URL}/#scores`, { waitUntil: 'networkidle' });
       await page.waitForSelector('.tab-staff-svg', { timeout: 15000 });
+      await page.waitForTimeout(220);
       await page.screenshot({ path: join(OUT_DIR, 'preview-scores.png') });
+
+      // 3. Scores Drills view
+      await page.click('#score-drills-toggle');
+      await page.waitForSelector('.drill-step-num', { timeout: 10000 });
+      await page.waitForTimeout(220);
+      await page.screenshot({ path: join(OUT_DIR, 'preview-scores-drills.png') });
     } finally {
       await browser.close();
     }

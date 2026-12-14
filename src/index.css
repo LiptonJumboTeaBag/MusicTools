@@ -1021,11 +1021,10 @@ h2 {
 
 .section-jump-strip {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 6px;
-  overflow-x: auto;
   max-width: 100%;
-  padding-bottom: 2px;
 }
 
 .section-jump-pill {
@@ -1053,6 +1052,76 @@ h2 {
   color: var(--accent);
 }
 
+.section-jump-pill.is-mastered {
+  border-color: var(--tune-good);
+  color: var(--tune-good);
+}
+
+.section-jump-pill.is-mastered.is-active {
+  background: var(--tune-good-soft);
+}
+
+/* Drills Stage Stepper */
+.stage-stepper {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 12px;
+  padding: 7px 12px;
+  background: var(--paper-elevated);
+  border: 1px solid var(--rule);
+  border-radius: 8px;
+}
+
+.stage-stepper-pills {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+.stage-pill {
+  appearance: none;
+  border: 1px solid var(--rule);
+  background: var(--paper);
+  color: var(--muted);
+  font-family: var(--font-mono);
+  font-size: 0.74rem;
+  font-weight: 500;
+  padding: 4px 9px;
+  border-radius: 5px;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: border-color 0.14s ease, color 0.14s ease, background 0.14s ease;
+}
+
+.stage-pill:hover {
+  border-color: var(--muted);
+  color: var(--ink);
+}
+
+.stage-pill[aria-pressed="true"] {
+  border-color: var(--accent);
+  background: var(--accent);
+  color: var(--paper);
+  font-weight: 600;
+}
+
+.stage-pill.is-mastered:not([aria-pressed="true"]) {
+  border-color: var(--tune-good);
+  color: var(--tune-good);
+  background: var(--tune-good-soft);
+}
+
+.stage-stepper-label {
+  font-family: var(--font-mono);
+  font-size: 0.72rem;
+  color: var(--muted);
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
 .tab-sections {
   display: flex;
   flex-direction: column;
@@ -1064,28 +1133,106 @@ h2 {
   border: 1px solid var(--rule);
   border-radius: 8px;
   overflow: hidden;
+  transition: border-color 0.15s ease;
+}
+
+.tab-section.is-mastered {
+  border-color: var(--tune-good);
 }
 
 .tab-section-head {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
-  gap: 10px;
+  gap: 8px 10px;
   padding: 9px 14px;
   background: var(--paper-elevated);
   border-bottom: 1px solid var(--rule);
 }
 
+.tab-section.is-mastered .tab-section-head {
+  background: var(--tune-good-soft);
+}
+
 .tab-section-title-row {
   display: flex;
-  align-items: baseline;
-  gap: 10px;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 10px;
+}
+
+.tab-section-actions {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  margin-left: auto;
 }
 
 .tab-section-badge {
   font-family: var(--font-mono);
   font-size: 0.74rem;
   color: var(--muted);
+}
+
+.drill-step-num {
+  font-family: var(--font-mono);
+  font-size: 0.7rem;
+  font-weight: 600;
+  color: var(--accent);
+  background: var(--accent-soft);
+  padding: 2px 6px;
+  border-radius: 4px;
+}
+
+.tab-section.is-mastered .drill-step-num {
+  color: var(--tune-good);
+  background: var(--paper);
+}
+
+.drill-focus-tag {
+  font-family: var(--font-mono);
+  font-size: 0.72rem;
+  color: var(--ink);
+  background: var(--paper);
+  border: 1px solid var(--rule);
+  padding: 2px 7px;
+  border-radius: 4px;
+}
+
+.drill-tempo-range {
+  font-family: var(--font-mono);
+  font-size: 0.72rem;
+  color: var(--muted);
+  white-space: nowrap;
+}
+
+.drill-check-btn {
+  appearance: none;
+  border: 1px solid var(--rule);
+  background: var(--paper);
+  color: var(--muted);
+  font-size: 0.78rem;
+  font-weight: 600;
+  width: 26px;
+  height: 26px;
+  border-radius: 5px;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  transition: all 0.14s ease;
+}
+
+.drill-check-btn:hover {
+  border-color: var(--tune-good);
+  color: var(--tune-good);
+}
+
+.drill-check-btn[aria-pressed="true"] {
+  border-color: var(--tune-good);
+  background: var(--tune-good);
+  color: var(--paper);
 }
 
 .tab-section-body {

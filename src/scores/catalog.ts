@@ -4,6 +4,7 @@ import type {
   ChordVoicing,
   GuitarScore,
   NoteDuration,
+  ScoreDrill,
   ScoreSection,
   TabChordMark,
   TabEvent,
@@ -31,9 +32,9 @@ const ONE_MORE_TIME_RAW: RawMeasureTuple[] = [
   [8, '', 'e:2/5+5/4 e:3/6+4/6 e:1/4+2/5 e:6/4 e:2/2+3/2+6/2 e:4/4 e:1/2+2/2 e:4/4'],
   [9, '', 'e:2/3+3/4+5/2 e:4/4 e:1/2+2/3 e:5/0 e:2/1+3/2+6/1 e:3/2 e:1/1 e:6/1'],
   [10, '', 'e:2/5+5/4 e:3/6+4/6 e:1/4+2/5 e:6/4 e:2/2+3/2+6/2 e:4/4 e:1/2+2/2 e:4/4'],
-  [11, '', 'e:2/3+3/4+5/2 e:4/4 e:1/2+2/3 e:5/0 e:2/1+3/2+6/1 e:3/2 e:1/1 e:6/1'],
+  [11, '||', 'e:2/3+3/4+5/2 e:4/4 e:1/2+2/3 e:5/0 e:2/1+3/2+6/1 e:3/2 e:1/1 e:6/1'],
   [12, '', 'e:2/5+5/0 e:3/6 e:1/7+2/5 e:5/0 e:2/6+5/0 e:3/6 e:1/7+2/6 e:5/0'],
-  [13, '||', 'e:1/9+2/7+3/7+4/0 e:3/7 e:1/9+2/7 e:4/0 e:1/7+2/6+3/7+4/0 e:3/7 e:1/7+2/6 e:4/0'],
+  [13, '', 'e:1/9+2/7+3/7+4/0 e:3/7 e:1/9+2/7 e:4/0 e:1/7+2/6+3/7+4/0 e:3/7 e:1/7+2/6 e:4/0'],
   [14, '', 'e:2/5+5/0 e:3/6 e:1/7+2/5 e:5/0 e:2/6+5/0 e:3/6 e:1/7+2/6 e:5/0'],
   [15, '', 'e:1/9+2/7+3/7+4/0 e:3/7 e:1/9+2/7 e:4/0 e:1/7+2/6+3/7+4/0 e:3/7 e:1/7+2/6 e:4/0'],
   [16, '', 'e:2/5+5/4 e:3/6+4/6 e:1/4+2/5 e:6/4 e:2/2+3/2+6/2 e:4/4 e:1/2+2/2 e:4/4'],
@@ -66,7 +67,7 @@ const ONE_MORE_TIME_RAW: RawMeasureTuple[] = [
   [43, '', 'e:1/0+2/2+3/2+5/0 e:4/2 e:2/2+3/2 e:4/2 e:2/2+3/1+5/0 e:4/2 e:2/2+3/1 e:4/2'],
   [44, '', 'e:2/3+3/4+6/3 e:4/5 e:2/3+3/4 e:4/5 e:2/2+3/3+6/2 e:4/4 e:1/2 e:6/2'],
   [45, '', 'e:2/3+5/2 e:3/4 e:1/2 e:5/2 e:3/3+5/2 e:4/4 e:1/2 e:5/2'],
-  [46, '', 'e:5/2 e:3/2 e:1/2 e:5/0 h:1/0+2/0+3/1+4/2+5/2+6/0'],
+  [46, '||', 'e:5/2 e:3/2 e:1/2 e:5/0 h:1/0+2/0+3/1+4/2+5/2+6/0'],
   [47, '', 'e:2/3+3/4+6/3 e:5/5 e:2/3+3/4 e:6/3 e:2/3+3/4+6/3 e:5/5 e:2/3+3/4 e:6/5'],
   [48, '', 'e:1/0+2/2+5/0 e:4/2 e:2/2+3/2 e:5/0 q:1/0+2/2+3/2+4/2+5/0 e:2/2+3/2 e:5/0'],
   [49, '||', 'e:2/3+3/4+6/3 e:5/5 e:2/3+3/4 e:6/3 h:2/3+3/4+4/5+6/3'],
@@ -85,9 +86,9 @@ const ONE_MORE_TIME_RAW: RawMeasureTuple[] = [
   [62, '', 'e:1/0+2/2+3/2+5/0 e:4/2 e:2/2+3/2 e:4/2 e:2/2+3/1+5/0 e:4/2 e:2/2+3/1 e:4/2'],
   [63, '', 'e:2/3+3/4+6/3 e:4/5 e:2/3+3/4 e:4/5 e:2/2+3/3+6/2 e:4/4 e:1/2 e:6/2'],
   [64, '', 'e:2/3+5/2 e:3/4 e:1/2 e:5/2 e:3/3+5/2 e:4/4 e:1/2 e:5/2'],
-  [65, '', 'e:5/2 e:3/2 e:1/2 e:5/0 h:1/0+2/0+3/1+4/2+5/2+6/0'],
+  [65, '||', 'e:5/2 e:3/2 e:1/2 e:5/0 h:1/0+2/0+3/1+4/2+5/2+6/0'],
   [66, '', 'e:1/0+2/2+3/2+5/0 e:4/2 e:2/2+3/2 e:4/2 e:2/2+3/1+5/0 e:4/2 e:2/2+3/1 e:4/2'],
-  [67, '||', 'e:2/3+3/4+6/3 e:4/5 e:2/3+3/4 e:4/5 e:2/2+3/3+6/2 e:4/4 e:1/2 e:6/2'],
+  [67, '', 'e:2/3+3/4+6/3 e:4/5 e:2/3+3/4 e:4/5 e:2/2+3/3+6/2 e:4/4 e:1/2 e:6/2'],
   [68, '', 'e:2/3+5/2 e:3/4 e:1/2 e:5/2 e:3/3+5/2 e:4/4 e:1/2 e:5/2'],
   [69, '', 'e:5/2 e:3/2 e:1/2 e:5/0 h:1/0+2/0+3/1+4/2+5/2+6/0'],
   [70, '', 'e:1/0+2/2+3/2+5/0 e:4/2 e:2/2+3/2 e:4/2 e:2/2+3/1+5/0 e:4/2 e:2/2+3/1 e:4/2'],
@@ -97,7 +98,7 @@ const ONE_MORE_TIME_RAW: RawMeasureTuple[] = [
   [74, '', 'e:1/0+2/2+3/2+5/0 e:4/2 e:2/2+3/2 e:4/2 e:2/2+3/1+5/0 e:4/2 e:2/2+3/1 e:4/2'],
   [75, '', 'e:2/3+3/4+6/3 e:4/5 e:2/3+3/4 e:4/5 e:2/2+3/3+6/2 e:4/4 e:1/2 e:6/2'],
   [76, '', 'e:2/3+5/2 e:3/4 e:1/2 e:5/2 e:3/3+5/2 e:4/4 e:1/2 e:5/2'],
-  [77, '', 'e:5/2 e:3/2 e:1/2 e:5/0 h:1/0+2/0+3/1+4/2+5/2+6/0'],
+  [77, '||', 'e:5/2 e:3/2 e:1/2 e:5/0 h:1/0+2/0+3/1+4/2+5/2+6/0'],
   [78, '', 'e:2/3+3/4+6/3 e:5/5 e:2/3+3/4 e:6/3 e:2/3+3/4+6/3 e:5/5 e:2/3+3/4 e:6/5'],
   [79, '', 'e:1/0+2/2+5/0 e:4/2 e:2/2+3/2 e:5/0 q:1/0+2/2+3/2+4/2+5/0 e:2/2+3/2 e:5/0'],
   [80, '', 'e:2/3+3/4+6/3 e:5/5 e:2/3+3/4 e:6/3 e:2/3+3/4+6/3 e:5/5 e:2/3+3/4 e:6/5'],
@@ -213,8 +214,7 @@ const CHORD_BY_NAME = new Map(ONE_MORE_TIME_CHORDS.map((c) => [c.name, c]));
 const BRIDGE_G_VOICING: ChordVoicing = { name: 'G', frets: [3, -1, 0, 0, 0, 3], baseFret: 1 };
 const BRIDGE_F_VOICING: ChordVoicing = { name: 'F', frets: [1, -1, 3, -1, 1, 1], baseFret: 1 };
 
-function parseMeasure(raw: RawMeasureTuple): TabMeasure {
-  const [num, bar, data] = raw;
+function parseEvents(data: string): TabEvent[] {
   const events: TabEvent[] = [];
   let pos = 0;
 
@@ -236,52 +236,443 @@ function parseMeasure(raw: RawMeasureTuple): TabMeasure {
     }
   }
 
+  return events;
+}
+
+function parseMeasure(raw: RawMeasureTuple): TabMeasure {
+  const [num, bar, data] = raw;
   return {
     num,
     bar,
-    events,
+    events: parseEvents(data),
     chords: ONE_MORE_TIME_CHORD_MAP[data] ?? [],
   };
 }
 
+function buildCustomMeasures(
+  raws: Array<[number, BarlineKind, string, TabChordMark[]]>,
+): TabMeasure[] {
+  return raws.map(([num, bar, data, chords]) => ({
+    num,
+    bar,
+    events: parseEvents(data),
+    chords,
+  }));
+}
+
+/**
+ * Unique musical building blocks of the piece — every distinct riff, cadence,
+ * and harmonic pattern appears once with zero redundant repeats.
+ */
 const COMPACT_SECTIONS: ScoreSection[] = [
   { id: 'intro', title: 'Intro', badge: 'm2–3 ×2', measures: [2, 3], repeats: 2 },
-  { id: 'verse1', title: 'Verse', badge: 'm4–13', measures: [4, 5, 6, 7, 8, 9, 10, 11, 12, 13] },
-  { id: 'prechorus', title: 'Pre-Chorus', badge: 'm14–19', measures: [14, 15, 16, 17, 18, 19] },
-  { id: 'chorus', title: 'Chorus', badge: 'm20–27', measures: [20, 21, 22, 23, 24, 25, 26, 27] },
-  { id: 'interlude', title: '1:38', badge: 'm28–30', measures: [28, 29, 30] },
+  {
+    id: 'verse-1',
+    title: 'Verse 1',
+    badge: 'm4–5 ×2',
+    measures: [4, 5],
+    repeats: 2,
+  },
+  {
+    id: 'verse-2',
+    title: 'Verse 2',
+    badge: 'm16–19',
+    measures: [16, 17, 18, 19],
+  },
+  {
+    id: 'chorus',
+    title: 'Chorus',
+    badge: 'm20–27',
+    measures: [20, 21, 22, 23, 24, 25, 26, 27],
+  },
+  { id: 'interlude', title: 'Interlude', badge: 'm28–30', measures: [28, 29, 30] },
   { id: 'bridge', title: 'Bridge', badge: 'm50–53', measures: [50, 51, 52, 53] },
-  { id: 'tag', title: '3:53 Tag', badge: 'm78–82', measures: [78, 79, 80, 81, 82] },
   { id: 'outro', title: 'Outro', badge: 'm83–85', measures: [83, 84, 85] },
 ];
 
+/**
+ * Complete through-composed song form (m2–85) aligned strictly to 8-bar verse
+ * periods (VA×2 + VB×2), 4-bar chorus cycles, and standalone G–A–G interludes.
+ */
 const FULL_SECTIONS: ScoreSection[] = [
   { id: 'intro', title: 'Intro', badge: 'm2–3 ×2', measures: [2, 3], repeats: 2 },
-  { id: 'verse1', title: 'Verse 1', badge: 'm4–13', measures: [4, 5, 6, 7, 8, 9, 10, 11, 12, 13] },
-  { id: 'pre1', title: 'Pre-Chorus 1', badge: 'm14–19', measures: [14, 15, 16, 17, 18, 19] },
-  { id: 'chorus1', title: 'Chorus 1', badge: 'm20–27', measures: [20, 21, 22, 23, 24, 25, 26, 27] },
-  { id: 'interlude1', title: '1:38', badge: 'm28–30', measures: [28, 29, 30] },
-  { id: 'pre2', title: 'Pre-Chorus 2', badge: 'm31–38', measures: [31, 32, 33, 34, 35, 36, 37, 38] },
+  {
+    id: 'verse1a',
+    title: 'Verse 1A',
+    badge: 'm4–11',
+    measures: [4, 5, 6, 7, 8, 9, 10, 11],
+  },
+  {
+    id: 'verse1b',
+    title: 'Verse 1B',
+    badge: 'm12–19',
+    measures: [12, 13, 14, 15, 16, 17, 18, 19],
+  },
+  {
+    id: 'chorus1',
+    title: 'Chorus 1',
+    badge: 'm20–27',
+    measures: [20, 21, 22, 23, 24, 25, 26, 27],
+  },
+  { id: 'interlude1', title: 'Interlude 1', badge: 'm28–30', measures: [28, 29, 30] },
+  {
+    id: 'verse2',
+    title: 'Verse 2',
+    badge: 'm31–38',
+    measures: [31, 32, 33, 34, 35, 36, 37, 38],
+  },
   {
     id: 'chorus2',
     title: 'Chorus 2',
-    badge: 'm39–49',
-    measures: [39, 40, 41, 42, 43, 44, 45, 46, 47, 48, 49],
+    badge: 'm39–46',
+    measures: [39, 40, 41, 42, 43, 44, 45, 46],
   },
+  { id: 'interlude2', title: 'Interlude 2', badge: 'm47–49', measures: [47, 48, 49] },
   { id: 'bridge', title: 'Bridge', badge: 'm50–53', measures: [50, 51, 52, 53] },
   {
     id: 'chorus3',
     title: 'Chorus 3',
-    badge: 'm54–67',
-    measures: [54, 55, 56, 57, 58, 59, 60, 61, 62, 63, 64, 65, 66, 67],
+    badge: 'm54–65',
+    measures: [54, 55, 56, 57, 58, 59, 60, 61, 62, 63, 64, 65],
   },
   {
-    id: 'tag353',
-    title: '3:53',
-    badge: 'm68–82',
-    measures: [68, 69, 70, 71, 72, 73, 74, 75, 76, 77, 78, 79, 80, 81, 82],
+    id: 'chorus4',
+    title: 'Chorus 4',
+    badge: 'm66–77',
+    measures: [66, 67, 68, 69, 70, 71, 72, 73, 74, 75, 76, 77],
+  },
+  {
+    id: 'outro-interlude',
+    title: 'Outro Interlude',
+    badge: 'm78–82',
+    measures: [78, 79, 80, 81, 82],
   },
   { id: 'outro', title: 'Outro', badge: 'm83–85', measures: [83, 84, 85] },
+];
+
+/**
+ * 5-stage progressive learning path (14 purpose-built drills):
+ * Stage 1 (RH Autopilot) -> Stage 2 (LH Shapes) -> Stage 3 (Voice-Leading)
+ * -> Stage 4 (Skeletons) -> Stage 5 (Full Seams).
+ */
+const ONE_MORE_TIME_DRILLS: ScoreDrill[] = [
+  // Stage 1: RH Autopilot (open strings)
+  {
+    id: 'drill-rh-pedal',
+    stage: 1,
+    stageLabel: 'RH Autopilot',
+    title: 'Pedal Pinch (A ↔ D)',
+    badge: 'Open · 2 bars',
+    focus: 'G1 (55%) · 5↔4 Thumb',
+    startBpm: 48,
+    targetBpm: 66,
+    measures: [1, 2],
+    customMeasures: buildCustomMeasures([
+      [1, '', 'e:2/0+5/0 e:3/0 e:1/0+2/0 e:5/0 e:2/0+5/0 e:3/0 e:1/0+2/0 e:5/0', []],
+      [2, '', 'e:1/0+2/0+3/0+4/0 e:3/0 e:1/0+2/0 e:4/0 e:1/0+2/0+3/0+4/0 e:3/0 e:1/0+2/0 e:4/0', []],
+    ]),
+  },
+  {
+    id: 'drill-rh-chorus',
+    stage: 1,
+    stageLabel: 'RH Autopilot',
+    title: 'Chorus Alt-Bass',
+    badge: 'Open · 2 bars',
+    focus: 'G2 (22%) · 5↔4 / 6↔4',
+    startBpm: 48,
+    targetBpm: 66,
+    measures: [1, 2],
+    customMeasures: buildCustomMeasures([
+      [1, '', 'e:2/0+3/0+5/0 e:4/0 e:2/0+3/0 e:4/0 e:2/0+3/0+5/0 e:4/0 e:2/0+3/0 e:4/0', []],
+      [2, '', 'e:2/0+3/0+6/0 e:4/0 e:2/0+3/0 e:4/0 e:2/0+3/0+6/0 e:4/0 e:1/0 e:6/0', []],
+    ]),
+  },
+  {
+    id: 'drill-rh-broken',
+    stage: 1,
+    stageLabel: 'RH Autopilot',
+    title: 'Broken Arp & Sweep',
+    badge: 'Open · 2 bars',
+    focus: 'G3 (11%) · m53 p-a-m-i',
+    startBpm: 48,
+    targetBpm: 64,
+    measures: [1, 2],
+    customMeasures: buildCustomMeasures([
+      [1, '', 'e:5/0 e:3/0 e:1/0 e:5/0 e:6/0 e:4/0 e:1/0+2/0+3/0 e:4/0', []],
+      [2, '', 'e:6/0 e:4/0 e:1/0+2/0 e:4/0 e:6/0 e:1/0 e:2/0 e:3/0', []],
+    ]),
+  },
+
+  // Stage 2: LH Shapes (simplified rhythms)
+  {
+    id: 'drill-lh-high',
+    stage: 2,
+    stageLabel: 'LH Shapes',
+    title: 'High-Neck Grips',
+    badge: 'Frets 5–9',
+    focus: 'Aadd9 · A+(add9) · Dmaj7 · Dm6',
+    startBpm: 40,
+    targetBpm: 60,
+    measures: [1, 2],
+    customMeasures: buildCustomMeasures([
+      [
+        1,
+        '',
+        'h:1/7+2/5+3/6+5/0 h:1/7+2/6+3/6+5/0',
+        [
+          { slot: 0, label: 'Aadd9' },
+          { slot: 4, label: 'A+(add9)' },
+        ],
+      ],
+      [
+        2,
+        '',
+        'h:1/9+2/7+3/7+4/0 h:1/7+2/6+3/7+4/0',
+        [
+          { slot: 0, label: 'Dmaj7' },
+          { slot: 4, label: 'Dm6' },
+        ],
+      ],
+    ]),
+  },
+  {
+    id: 'drill-lh-barres',
+    stage: 2,
+    stageLabel: 'LH Shapes',
+    title: 'Barre Cascade',
+    badge: '4fr → 1fr',
+    focus: 'C#m · F#m · Bm · F',
+    startBpm: 38,
+    targetBpm: 60,
+    measures: [1, 2],
+    customMeasures: buildCustomMeasures([
+      [
+        1,
+        '',
+        'h:1/4+2/5+3/6+4/6+5/4 h:1/2+2/2+3/2+4/4+6/2',
+        [
+          { slot: 0, label: 'C#m' },
+          { slot: 4, label: 'F#m' },
+        ],
+      ],
+      [
+        2,
+        '',
+        'h:1/2+2/3+3/4+4/4+5/2 h:1/1+2/1+3/2+4/3+5/3+6/1',
+        [
+          { slot: 0, label: 'Bm' },
+          { slot: 4, label: 'F' },
+        ],
+      ],
+    ]),
+  },
+  {
+    id: 'drill-lh-escape',
+    stage: 2,
+    stageLabel: 'LH Shapes',
+    title: 'Escape-Beat Shifts',
+    badge: 'Open 5/0 Shift',
+    focus: 'Bm → [5/0] → F · Bm7 → E',
+    startBpm: 42,
+    targetBpm: 60,
+    measures: [1, 2],
+    customMeasures: buildCustomMeasures([
+      [
+        1,
+        '',
+        'q:2/3+3/4+5/2 e:1/2 e:5/0 q:2/1+3/2+6/1 e:1/1 e:5/0',
+        [
+          { slot: 0, label: 'Bm' },
+          { slot: 4, label: 'F' },
+        ],
+      ],
+      [
+        2,
+        '',
+        'q:1/2+3/2+5/2 e:1/2 e:5/0 q:1/0+2/0+3/1+6/0 e:4/2 e:5/0',
+        [
+          { slot: 0, label: 'Bm7' },
+          { slot: 4, label: 'E' },
+        ],
+      ],
+    ]),
+  },
+
+  // Stage 3: Voice-Leading
+  {
+    id: 'drill-vl-high',
+    stage: 3,
+    stageLabel: 'Voice-Leading',
+    title: 'High-Neck B-Line',
+    badge: 'B: 5→6→7→6',
+    focus: 'Static G/e · Moving B-String',
+    startBpm: 44,
+    targetBpm: 60,
+    measures: [1, 2],
+    customMeasures: buildCustomMeasures([
+      [
+        1,
+        '',
+        'q:2/5+5/0 q:1/7+2/5+3/6 q:2/6+5/0 q:1/7+2/6+3/6',
+        [
+          { slot: 0, label: 'Aadd9' },
+          { slot: 4, label: 'A+(add9)' },
+        ],
+      ],
+      [
+        2,
+        '',
+        'q:2/7+5/0 q:1/7+2/7+3/7 q:2/6+5/0 q:1/7+2/6+3/7',
+        [
+          { slot: 0, label: 'D6/A' },
+          { slot: 4, label: 'Dm6/A' },
+        ],
+      ],
+    ]),
+  },
+  {
+    id: 'drill-vl-bm',
+    stage: 3,
+    stageLabel: 'Voice-Leading',
+    title: 'Bm Chromatic Line',
+    badge: 'G: 4→3→2→1',
+    focus: 'Drop String 2 · Walk G-String',
+    startBpm: 44,
+    targetBpm: 60,
+    measures: [1, 2],
+    customMeasures: buildCustomMeasures([
+      [
+        1,
+        '',
+        'q:3/4+5/2 q:1/2+3/4 q:3/3+5/2 q:1/2+3/3',
+        [
+          { slot: 0, label: 'Bm' },
+          { slot: 4, label: 'Bm(maj7)' },
+        ],
+      ],
+      [
+        2,
+        '',
+        'q:3/2+5/2 e:1/2 e:5/0 q:3/1+6/0 q:1/0+2/0+3/1',
+        [
+          { slot: 0, label: 'Bm7' },
+          { slot: 4, label: 'E' },
+        ],
+      ],
+    ]),
+  },
+
+  // Stage 4: Skeletons
+  {
+    id: 'drill-sk-verse',
+    stage: 4,
+    stageLabel: 'Skeletons',
+    title: 'Verse Outer Voices',
+    badge: 'm4–5 Reduced',
+    focus: 'Bass Pedal + Top Dyads',
+    startBpm: 48,
+    targetBpm: 60,
+    measures: [1, 2],
+    customMeasures: buildCustomMeasures([
+      [
+        1,
+        '',
+        'q:2/5+5/0 e:1/7+2/5 e:5/0 q:2/6+5/0 e:1/7+2/6 e:5/0',
+        [
+          { slot: 0, label: 'Aadd9' },
+          { slot: 4, label: 'A+(add9)' },
+        ],
+      ],
+      [
+        2,
+        '',
+        'q:1/9+2/7+4/0 e:1/9+2/7 e:4/0 q:1/7+2/6+4/0 e:1/7+2/6 e:4/0',
+        [
+          { slot: 0, label: 'Dmaj7' },
+          { slot: 4, label: 'Dm6' },
+        ],
+      ],
+    ]),
+  },
+  {
+    id: 'drill-sk-bridge',
+    stage: 4,
+    stageLabel: 'Skeletons',
+    title: 'Bridge Rhythm Shift',
+    badge: 'm51–53 Reduced',
+    focus: 'Am → G → F#m7b5 · Esus4 → E',
+    startBpm: 42,
+    targetBpm: 60,
+    measures: [51, 52],
+    customMeasures: buildCustomMeasures([
+      [
+        51,
+        '',
+        'q:2/1+3/2+4/2+5/0 q:2/0+3/0+4/0+6/3 h:2/1+3/2+4/2+6/2',
+        [
+          { slot: 0, label: 'Am' },
+          { slot: 2, label: 'G' },
+          { slot: 4, label: 'F#m7b5' },
+        ],
+      ],
+      [
+        52,
+        '',
+        'h:1/1+2/1+4/3+6/1 q:1/0+2/0+3/2+4/2+5/2+6/0 q:1/0+2/0+3/1+4/2+5/2+6/0',
+        [
+          { slot: 0, label: 'F' },
+          { slot: 4, label: 'Esus4' },
+          { slot: 6, label: 'E' },
+        ],
+      ],
+    ]),
+  },
+
+  // Stage 5: Full Seams (actual song measures)
+  {
+    id: 'drill-seam-blind',
+    stage: 5,
+    stageLabel: 'Full Seams',
+    title: 'Blind-Leap Seam',
+    badge: 'm9–12',
+    focus: 'F → C#m · F → Aadd9',
+    startBpm: 40,
+    targetBpm: 60,
+    measures: [9, 10, 11, 12],
+  },
+  {
+    id: 'drill-seam-chorus',
+    stage: 5,
+    stageLabel: 'Full Seams',
+    title: 'Chorus Workhorse',
+    badge: 'm20–23',
+    focus: '48% of Song · Full Loop',
+    startBpm: 44,
+    targetBpm: 60,
+    measures: [20, 21, 22, 23],
+  },
+  {
+    id: 'drill-seam-bridge',
+    stage: 5,
+    stageLabel: 'Full Seams',
+    title: 'Bridge → Chorus',
+    badge: 'm50–54',
+    focus: '1-Beat Shift + p-a-m-i → A',
+    startBpm: 44,
+    targetBpm: 60,
+    measures: [50, 51, 52, 53, 54],
+  },
+  {
+    id: 'drill-seam-leap',
+    stage: 5,
+    stageLabel: 'Full Seams',
+    title: 'Interlude → High Verse',
+    badge: 'm29–32',
+    focus: '3rd-Fret G Hold → 5fr Aadd9',
+    startBpm: 44,
+    targetBpm: 60,
+    measures: [29, 30, 31, 32],
+  },
 ];
 
 export const ONE_MORE_TIME_SCORE: GuitarScore = {
@@ -304,6 +695,7 @@ export const ONE_MORE_TIME_SCORE: GuitarScore = {
   },
   compactSections: COMPACT_SECTIONS,
   fullSections: FULL_SECTIONS,
+  drills: ONE_MORE_TIME_DRILLS,
 };
 
 export const SCORES_CATALOG: GuitarScore[] = [ONE_MORE_TIME_SCORE];

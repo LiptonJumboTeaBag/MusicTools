@@ -8,16 +8,68 @@ import {
   type GuitarSoundConfig,
 } from '../audio/guitarSynth';
 import { SCORES_CATALOG } from '../scores/catalog';
-import type { ChordVoicing, GuitarScore, TabMeasure } from '../scores/types';
+import type {
+  ChordVoicing,
+  DrillStage,
+  GuitarScore,
+  ScoreDrill,
+  ScoreSection,
+  TabMeasure,
+} from '../scores/types';
 import { ChordDiagramSvg, ChordPopover, type HoveredChordState } from './ChordDiagram';
 import { GuitarSoundPanel } from './GuitarSoundPanel';
 import { TabStaff } from './TabStaff';
 
-type ViewMode = 'compact' | 'full';
+type ViewMode = 'compact' | 'full' | 'drills';
 
 interface PlaybackStep {
   sectionId: string;
   measureNum: number;
+}
+
+const DRILL_PROGRESS_KEY = 'musictools.scoreDrills.v1';
+
+const DRILL_STAGE_META: Array<{ stage: DrillStage; shortLabel: string; label: string }> = [
+  { stage: 1, shortLabel: '1 RH', label: 'RH Autopilot' },
+  { stage: 2, shortLabel: '2 LH', label: 'LH Shapes' },
+  { stage: 3, shortLabel: '3 Voices', label: 'Voice-Leading' },
+  { stage: 4, shortLabel: '4 Skeleton', label: 'Skeletons' },
+  { stage: 5, shortLabel: '5 Seams', label: 'Full Seams' },
+];
+
+function loadMasteredDrills(): Record<string, boolean> {
+  try {
+    const raw = window.localStorage.getItem(DRILL_PROGRESS_KEY);
+    if (!raw) return {};
+    const parsed: unknown = JSON.parse(raw);
+    return parsed && typeof parsed === 'object' ? (parsed as Record<string, boolean>) : {};
+  } catch {
+    return {};
+  }
+}
+
+function saveMasteredDrills(map: Record<string, boolean>): void {
+  try {
+    window.localStorage.setItem(DRILL_PROGRESS_KEY, JSON.stringify(map));
+  } catch {
+    // Ignore storage quota / privacy mode errors
+  }
+}
+
+function isScoreDrill(sec: ScoreSection): sec is ScoreDrill {
+  return 'startBpm' in sec && 'targetBpm' in sec;
+}
+
+function getSectionMeasure(
+  score: GuitarScore,
+  section: ScoreSection | undefined,
+  measureNum: number,
+): TabMeasure | undefined {
+  if (section && isScoreDrill(section) && section.customMeasures) {
+    const custom = section.customMeasures.find((m) => m.num === measureNum);
+    if (custom) return custom;
+  }
+  return score.measures.get(measureNum);
 }
 
 function getChordAtSlot(measure: TabMeasure | undefined, slot: number): string {
@@ -32,22 +84,39 @@ function getChordAtSlot(measure: TabMeasure | undefined, slot: number): string {
 export function ScoresPage() {
   const [scoreId, setScoreId] = useState<string>(SCORES_CATALOG[0].id);
   const [viewMode, setViewMode] = useState<ViewMode>('compact');
+  const [drillStage, setDrillStage] = useState<DrillStage | 'all'>(1);
   const [showChordGrid, setShowChordGrid] = useState<boolean>(false);
   const [showSoundPanel, setShowSoundPanel] = useState<boolean>(false);
   const [soundConfig, setSoundConfig] = useState<GuitarSoundConfig>(loadSavedGuitarSoundConfig);
   const [audioStatus, setAudioStatus] = useState<GuitarAudioStatus>({ loading: false, message: '' });
   const [highlightedChord, setHighlightedChord] = useState<string | null>(null);
   const [hoveredChord, setHoveredChord] = useState<HoveredChordState | null>(null);
+  const [masteredDrills, setMasteredDrills] = useState<Record<string, boolean>>(loadMasteredDrills);
 
   const score: GuitarScore = useMemo(
     () => SCORES_CATALOG.find((s) => s.id === scoreId) ?? SCORES_CATALOG[0],
     [scoreId],
   );
 
-  const sections = useMemo(
-    () => (viewMode === 'compact' ? score.compactSections : score.fullSections),
-    [score, viewMode],
-  );
+  const drills = useMemo(() => score.drills ?? [], [score]);
+
+  const drillStepLabels = useMemo(() => {
+    const map = new Map<string, string>();
+    const counts = new Map<DrillStage, number>();
+    for (const d of drills) {
+      const next = (counts.get(d.stage) ?? 0) + 1;
+      counts.set(d.stage, next);
+      map.set(d.id, `${d.stage}.${next}`);
+    }
+    return map;
+  }, [drills]);
+
+  const sections = useMemo<ScoreSection[]>(() => {
+    if (viewMode === 'drills') {
+      return drillStage === 'all' ? drills : drills.filter((d) => d.stage === drillStage);
+    }
+    return viewMode === 'compact' ? score.compactSections : score.fullSections;
+  }, [drillStage, drills, score, viewMode]);
 
   const playSequence = useMemo<PlaybackStep[]>(() => {
     const seq: PlaybackStep[] = [];
@@ -66,6 +135,7 @@ export function ScoresPage() {
   const [bpm, setBpm] = useState<number>(score.bpm);
   const [isPlaying, setIsPlaying] = useState<boolean>(false);
   const [loopSection, setLoopSection] = useState<boolean>(false);
+  const [speedRamp, setSpeedRamp] = useState<boolean>(false);
   const [countIn, setCountIn] = useState<boolean>(false);
   const [metronome, setMetronome] = useState<boolean>(false);
 
@@ -87,8 +157,10 @@ export function ScoresPage() {
   // Live refs for scheduler
   const bpmRef = useRef(bpm);
   const loopRef = useRef(loopSection);
+  const speedRampRef = useRef(speedRamp);
   const metroRef = useRef(metronome);
   const seqRef = useRef(playSequence);
+  const sectionsRef = useRef(sections);
   const scoreRef = useRef(score);
 
   useEffect(() => {
@@ -98,11 +170,17 @@ export function ScoresPage() {
     loopRef.current = loopSection;
   }, [loopSection]);
   useEffect(() => {
+    speedRampRef.current = speedRamp;
+  }, [speedRamp]);
+  useEffect(() => {
     metroRef.current = metronome;
   }, [metronome]);
   useEffect(() => {
     seqRef.current = playSequence;
   }, [playSequence]);
+  useEffect(() => {
+    sectionsRef.current = sections;
+  }, [sections]);
   useEffect(() => {
     scoreRef.current = score;
   }, [score]);
@@ -111,6 +189,9 @@ export function ScoresPage() {
     saveGuitarSoundConfig(soundConfig);
     synthRef.current?.updateConfig(soundConfig);
   }, [soundConfig]);
+  useEffect(() => {
+    saveMasteredDrills(masteredDrills);
+  }, [masteredDrills]);
 
   const getSynth = useCallback(() => {
     if (!synthRef.current) {
@@ -167,9 +248,10 @@ export function ScoresPage() {
 
       const schedule = () => {
         const lookahead = 0.14;
-        const eighthSec = 60 / bpmRef.current / 2;
 
         while (nextSlotTimeRef.current < ctx.currentTime + lookahead) {
+          const eighthSec = 60 / bpmRef.current / 2;
+
           if (countInRemRef.current > 0) {
             const beat = 4 - countInRemRef.current;
             const target = seqRef.current[seqIdxRef.current];
@@ -200,7 +282,10 @@ export function ScoresPage() {
           }
 
           const step = seqRef.current[seqIdxRef.current];
-          const measure = scoreRef.current.measures.get(step.measureNum);
+          const secObj =
+            sectionsRef.current.find((s) => s.id === step.sectionId) ??
+            scoreRef.current.drills?.find((d) => d.id === step.sectionId);
+          const measure = getSectionMeasure(scoreRef.current, secObj, step.measureNum);
           const slot = slotRef.current;
           const t = nextSlotTimeRef.current;
 
@@ -248,7 +333,24 @@ export function ScoresPage() {
               const nextStep = seqRef.current[seqIdxRef.current];
               if (!nextStep || nextStep.sectionId !== curSec) {
                 const firstInSec = seqRef.current.findIndex((s) => s.sectionId === curSec);
-                if (firstInSec >= 0) seqIdxRef.current = firstInSec;
+                if (firstInSec >= 0) {
+                  seqIdxRef.current = firstInSec;
+                  if (speedRampRef.current) {
+                    const secObj = sectionsRef.current.find((s) => s.id === curSec);
+                    const cap =
+                      secObj && isScoreDrill(secObj) ? secObj.targetBpm : scoreRef.current.bpm;
+                    if (bpmRef.current < cap) {
+                      const nextBpm = Math.min(cap, bpmRef.current + 4);
+                      bpmRef.current = nextBpm;
+                      const rampDelay = Math.max(
+                        0,
+                        (nextSlotTimeRef.current + eighthSec - ctx.currentTime) * 1000,
+                      );
+                      const rTid = window.setTimeout(() => setBpm(nextBpm), rampDelay);
+                      timeoutsRef.current.push(rTid);
+                    }
+                  }
+                }
               }
             }
           }
@@ -287,6 +389,66 @@ export function ScoresPage() {
     [playSequence, startPlayback],
   );
 
+  const handleStartDrill = useCallback(
+    (drill: ScoreDrill) => {
+      bpmRef.current = drill.startBpm;
+      setBpm(drill.startBpm);
+      loopRef.current = true;
+      setLoopSection(true);
+      const idx = playSequence.findIndex(
+        (s) => s.sectionId === drill.id && s.measureNum === drill.measures[0],
+      );
+      if (idx >= 0) startPlayback(idx);
+    },
+    [playSequence, startPlayback],
+  );
+
+  const handleViewModeChange = useCallback(
+    (nextMode: ViewMode) => {
+      stopPlayback();
+      setViewMode(nextMode);
+      if (nextMode === 'drills') {
+        setDrillStage(1);
+        loopRef.current = true;
+        setLoopSection(true);
+        const stageOneDrills = drills.filter((d) => d.stage === 1);
+        const first = stageOneDrills[0] ?? drills[0];
+        if (first) {
+          setActiveSectionId(first.id);
+          setActiveMeasureNum(first.measures[0]);
+        }
+        return;
+      }
+      const nextSections = nextMode === 'compact' ? score.compactSections : score.fullSections;
+      if (nextSections[0]) {
+        setActiveSectionId(nextSections[0].id);
+        setActiveMeasureNum(nextSections[0].measures[0]);
+      }
+    },
+    [drills, score.compactSections, score.fullSections, stopPlayback],
+  );
+
+  const handleDrillStageChange = useCallback(
+    (nextStage: DrillStage | 'all') => {
+      stopPlayback();
+      setDrillStage(nextStage);
+      const nextDrills = nextStage === 'all' ? drills : drills.filter((d) => d.stage === nextStage);
+      if (nextDrills[0]) {
+        setActiveSectionId(nextDrills[0].id);
+        setActiveMeasureNum(nextDrills[0].measures[0]);
+      }
+    },
+    [drills, stopPlayback],
+  );
+
+  const toggleDrillMastered = useCallback(
+    (drillId: string) => {
+      const key = `${score.id}:${drillId}`;
+      setMasteredDrills((prev) => ({ ...prev, [key]: !prev[key] }));
+    },
+    [score.id],
+  );
+
   const handleChordStrum = useCallback(
     (voicing: ChordVoicing) => {
       getSynth().strumChord(voicing);
@@ -309,7 +471,14 @@ export function ScoresPage() {
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [handleTogglePlay]);
 
-  const activeMeasure = score.measures.get(activeMeasureNum);
+  const masteredCount = useMemo(
+    () => drills.filter((d) => Boolean(masteredDrills[`${score.id}:${d.id}`])).length,
+    [drills, masteredDrills, score.id],
+  );
+
+  const activeSection =
+    sections.find((s) => s.id === activeSectionId) ?? drills.find((d) => d.id === activeSectionId);
+  const activeMeasure = getSectionMeasure(score, activeSection, activeMeasureNum);
   const statusChord =
     countInBeat !== null
       ? 'In…'
@@ -352,23 +521,27 @@ export function ScoresPage() {
             <button
               type="button"
               aria-pressed={viewMode === 'compact'}
-              onClick={() => {
-                stopPlayback();
-                setViewMode('compact');
-              }}
+              onClick={() => handleViewModeChange('compact')}
             >
               Compact
             </button>
             <button
               type="button"
               aria-pressed={viewMode === 'full'}
-              onClick={() => {
-                stopPlayback();
-                setViewMode('full');
-              }}
+              onClick={() => handleViewModeChange('full')}
             >
-              Full (85)
+              Full
             </button>
+            {drills.length > 0 && (
+              <button
+                type="button"
+                id="score-drills-toggle"
+                aria-pressed={viewMode === 'drills'}
+                onClick={() => handleViewModeChange('drills')}
+              >
+                Drills{masteredCount > 0 ? ` (${masteredCount}/${drills.length})` : ''}
+              </button>
+            )}
           </div>
 
           <button
@@ -483,10 +656,32 @@ export function ScoresPage() {
               type="button"
               className="toggle-chip"
               aria-pressed={loopSection}
-              onClick={() => setLoopSection((v) => !v)}
+              onClick={() => {
+                setLoopSection((prev) => {
+                  const next = !prev;
+                  if (!next) setSpeedRamp(false);
+                  return next;
+                });
+              }}
             >
               <span className="dot" />
-              Loop Section
+              Loop
+            </button>
+
+            <button
+              type="button"
+              className="toggle-chip"
+              aria-pressed={speedRamp}
+              onClick={() => {
+                setSpeedRamp((prev) => {
+                  const next = !prev;
+                  if (next) setLoopSection(true);
+                  return next;
+                });
+              }}
+            >
+              <span className="dot" />
+              Ramp +4
             </button>
 
             <button
@@ -511,25 +706,74 @@ export function ScoresPage() {
           </div>
 
           <div className="section-jump-strip">
-            {sections.map((sec) => (
-              <button
-                key={sec.id}
-                type="button"
-                className={`section-jump-pill${activeSectionId === sec.id ? ' is-active' : ''}`}
-                onClick={() => {
-                  setActiveSectionId(sec.id);
-                  setActiveMeasureNum(sec.measures[0]);
-                  const el = document.getElementById(`score-sec-${sec.id}`);
-                  el?.scrollIntoView({ behavior: 'smooth', block: 'start' });
-                  if (isPlaying) handleMeasureClick(sec.id, sec.measures[0]);
-                }}
-              >
-                {sec.title}
-              </button>
-            ))}
+            {sections.map((sec) => {
+              const isMastered =
+                viewMode === 'drills' && Boolean(masteredDrills[`${score.id}:${sec.id}`]);
+              return (
+                <button
+                  key={sec.id}
+                  type="button"
+                  className={`section-jump-pill${activeSectionId === sec.id ? ' is-active' : ''}${
+                    isMastered ? ' is-mastered' : ''
+                  }`}
+                  onClick={() => {
+                    setActiveSectionId(sec.id);
+                    setActiveMeasureNum(sec.measures[0]);
+                    const el = document.getElementById(`score-sec-${sec.id}`);
+                    el?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+                    if (isPlaying) handleMeasureClick(sec.id, sec.measures[0]);
+                  }}
+                >
+                  {isMastered ? '✓ ' : ''}
+                  {sec.title}
+                </button>
+              );
+            })}
           </div>
         </div>
       </section>
+
+      {/* Drills Stage Stepper */}
+      {viewMode === 'drills' && drills.length > 0 && (
+        <nav className="stage-stepper no-print" aria-label="Drill stages">
+          <div className="stage-stepper-pills" role="group" aria-label="Filter drills by stage">
+            {DRILL_STAGE_META.map(({ stage, shortLabel }) => {
+              const stageDrills = drills.filter((d) => d.stage === stage);
+              if (stageDrills.length === 0) return null;
+              const done = stageDrills.filter((d) =>
+                Boolean(masteredDrills[`${score.id}:${d.id}`]),
+              ).length;
+              const allDone = done === stageDrills.length;
+              return (
+                <button
+                  key={stage}
+                  id={`drill-stage-${stage}`}
+                  type="button"
+                  className={`stage-pill${allDone ? ' is-mastered' : ''}`}
+                  aria-pressed={drillStage === stage}
+                  onClick={() => handleDrillStageChange(stage)}
+                >
+                  {shortLabel} ({done}/{stageDrills.length})
+                </button>
+              );
+            })}
+            <button
+              id="drill-stage-all"
+              type="button"
+              className="stage-pill"
+              aria-pressed={drillStage === 'all'}
+              onClick={() => handleDrillStageChange('all')}
+            >
+              All
+            </button>
+          </div>
+          {drillStage !== 'all' && (
+            <span className="stage-stepper-label">
+              {DRILL_STAGE_META.find((m) => m.stage === drillStage)?.label}
+            </span>
+          )}
+        </nav>
+      )}
 
       {/* Collapsible Guitar Sound Config */}
       {showSoundPanel && (
@@ -574,33 +818,77 @@ export function ScoresPage() {
         </section>
       )}
 
-      {/* Engraved Tablature Sections */}
-      <section className="tab-sections" aria-label="Guitar tablature">
+      {/* Engraved Tablature Sections / Drills */}
+      <section
+        className="tab-sections"
+        aria-label={viewMode === 'drills' ? 'Song mastery drills' : 'Guitar tablature'}
+      >
         {sections.map((sec) => {
+          const drill = isScoreDrill(sec) ? sec : null;
+          const isMastered = drill ? Boolean(masteredDrills[`${score.id}:${drill.id}`]) : false;
+
           const pairs: TabMeasure[][] = [];
           for (let i = 0; i < sec.measures.length; i += 2) {
             const chunk = sec.measures
               .slice(i, i + 2)
-              .map((num) => score.measures.get(num))
+              .map((num) => getSectionMeasure(score, sec, num))
               .filter((m): m is TabMeasure => Boolean(m));
             if (chunk.length > 0) pairs.push(chunk);
           }
 
           return (
-            <article key={sec.id} id={`score-sec-${sec.id}`} className="tab-section">
+            <article
+              key={sec.id}
+              id={`score-sec-${sec.id}`}
+              className={`tab-section${isMastered ? ' is-mastered' : ''}`}
+            >
               <div className="tab-section-head">
                 <div className="tab-section-title-row">
+                  {drill && (
+                    <span className="drill-step-num">
+                      {drillStepLabels.get(drill.id) ?? `${drill.stage}.1`}
+                    </span>
+                  )}
                   <h2>{sec.title}</h2>
                   <span className="tab-section-badge">{sec.badge}</span>
+                  {drill && <span className="drill-focus-tag">{drill.focus}</span>}
                 </div>
-                <button
-                  type="button"
-                  className="btn-step no-print"
-                  aria-label={`Play ${sec.title}`}
-                  onClick={() => handleMeasureClick(sec.id, sec.measures[0])}
-                >
-                  ▶
-                </button>
+
+                <div className="tab-section-actions no-print">
+                  {drill ? (
+                    <>
+                      <span className="drill-tempo-range">
+                        {drill.startBpm}→{drill.targetBpm} BPM
+                      </span>
+                      <button
+                        type="button"
+                        className="btn-step"
+                        aria-label={`Loop ${drill.title} at ${drill.startBpm} BPM`}
+                        onClick={() => handleStartDrill(drill)}
+                      >
+                        ▶ {drill.startBpm}
+                      </button>
+                      <button
+                        type="button"
+                        className="drill-check-btn"
+                        aria-pressed={isMastered}
+                        aria-label={`Mark ${drill.title} mastered`}
+                        onClick={() => toggleDrillMastered(drill.id)}
+                      >
+                        ✓
+                      </button>
+                    </>
+                  ) : (
+                    <button
+                      type="button"
+                      className="btn-step"
+                      aria-label={`Play ${sec.title}`}
+                      onClick={() => handleMeasureClick(sec.id, sec.measures[0])}
+                    >
+                      ▶
+                    </button>
+                  )}
+                </div>
               </div>
 
               <div className="tab-section-body">
