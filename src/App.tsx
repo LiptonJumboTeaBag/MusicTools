@@ -12,6 +12,7 @@ import { IntonationTracker } from './components/IntonationTracker';
 import { KeyGrid } from './components/KeyGrid';
 import { MixerPanel } from './components/MixerPanel';
 import { ScoreSheet } from './components/ScoreSheet';
+import { ScoresPage } from './components/ScoresPage';
 import { TransportBar, type LoopMode } from './components/TransportBar';
 import { generateAbcNotation } from './music/abcGenerator';
 import {
@@ -34,7 +35,14 @@ import {
 
 const KEY_ORDER_ENTRIES = Object.entries(KEY_ORDER_LABELS) as Array<[KeyOrder, string]>;
 
+type AppPage = 'drills' | 'scores';
+
+function readInitialPage(): AppPage {
+  return window.location.hash === '#scores' ? 'scores' : 'drills';
+}
+
 export default function App() {
+  const [page, setPage] = useState<AppPage>(readInitialPage);
   // Core drill settings (inline in minimal 1-row top bar)
   const [patternId, setPatternId] = useState<string>('minor-1345');
   const [direction, setDirection] = useState<DrillDirection>('up');
@@ -271,6 +279,7 @@ export default function App() {
   }, [isPlaying, stopPlayback, startPlayback, effectiveLoopMode, selectedBar, countIn]);
 
   useEffect(() => {
+    if (page !== 'drills') return;
     const onKeyDown = (e: KeyboardEvent) => {
       const tag = (e.target as HTMLElement | null)?.tagName ?? '';
       if (e.code === 'Space' && !['INPUT', 'TEXTAREA', 'SELECT', 'BUTTON'].includes(tag)) {
@@ -283,7 +292,7 @@ export default function App() {
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [handleTogglePlay]);
+  }, [handleTogglePlay, page]);
 
   const handleChangeBpm = useCallback((next: number) => {
     setBpm(Math.max(40, Math.min(200, Math.round(next))));
@@ -468,11 +477,75 @@ export default function App() {
     }
   }, [showTuner, stopMic, beginMic]);
 
+  useEffect(() => {
+    const onHashChange = () => {
+      const next = readInitialPage();
+      setPage(next);
+      if (next !== 'drills') {
+        engineRef.current?.stop(true);
+        stopMic();
+        setShowTuner(false);
+      }
+    };
+    window.addEventListener('hashchange', onHashChange);
+    return () => window.removeEventListener('hashchange', onHashChange);
+  }, [stopMic]);
+
+  const handleSwitchPage = useCallback(
+    (next: AppPage) => {
+      if (next !== 'drills') {
+        engineRef.current?.stop(true);
+        stopMic();
+        setShowTuner(false);
+      }
+      setPage(next);
+      const targetHash = next === 'scores' ? '#scores' : '#drills';
+      if (window.location.hash !== targetHash) {
+        window.history.replaceState(null, '', targetHash);
+      }
+    },
+    [stopMic],
+  );
+
   return (
     <>
-      <main className={`studio-page${showTuner ? ' has-tuner-open' : ''}`}>
-        {/* 1. Minimal Single-Row Header (Title IS the Pattern Picker) */}
-        <header className="top-bar">
+      <main
+        className={`studio-page${
+          page === 'drills' && showTuner ? ' has-tuner-open' : ''
+        }${page === 'scores' ? ' is-scores-page' : ''}`}
+      >
+        <nav className="app-nav no-print" aria-label="Primary navigation">
+          <span className="app-nav-brand">MusicTools</span>
+          <div className="segmented" role="tablist" aria-label="Workspace">
+            <button
+              type="button"
+              id="nav-drills-tab"
+              role="tab"
+              aria-selected={page === 'drills'}
+              aria-pressed={page === 'drills'}
+              onClick={() => handleSwitchPage('drills')}
+            >
+              Drills
+            </button>
+            <button
+              type="button"
+              id="nav-scores-tab"
+              role="tab"
+              aria-selected={page === 'scores'}
+              aria-pressed={page === 'scores'}
+              onClick={() => handleSwitchPage('scores')}
+            >
+              Scores
+            </button>
+          </div>
+        </nav>
+
+        {page === 'scores' ? (
+          <ScoresPage />
+        ) : (
+          <>
+            {/* 1. Minimal Single-Row Header (Title IS the Pattern Picker) */}
+            <header className="top-bar">
           <div className="top-bar-left">
             <div className="title-select-wrap">
               <h1 style={{ margin: 0, display: 'inline' }}>
@@ -692,54 +765,58 @@ export default function App() {
           showConcertChord={instrument.transpositionSemitones !== 0}
           onSelectBar={handleSelectBar}
         />
+          </>
+        )}
       </main>
 
-      {/* 4. Sticky Bottom Practice Dock (Transport + Optional Pitch Strip & Mixer) */}
-      <footer className="practice-dock no-print">
-        <div className="dock-inner">
-          {showTuner && targetNote && (
-            <IntonationTracker
-              activeBar={activeBar}
-              targetNote={targetNote}
-              instrumentId={instrumentId}
-              tuning={tuning}
+      {/* 4. Sticky Bottom Practice Dock (Drills page only) */}
+      {page === 'drills' && (
+        <footer className="practice-dock no-print">
+          <div className="dock-inner">
+            {showTuner && targetNote && (
+              <IntonationTracker
+                activeBar={activeBar}
+                targetNote={targetNote}
+                instrumentId={instrumentId}
+                tuning={tuning}
+                isPlaying={isPlaying}
+                waitMode={waitMode}
+                micSession={micSession}
+                micStarting={micStarting}
+                micError={micError}
+                onRetryMic={beginMic}
+                onStopMic={stopMic}
+                onChangeTuning={setTuning}
+                onToggleWaitMode={handleToggleWaitMode}
+                onHearTarget={handleHearTarget}
+                onNoteInTuneHold={handleNoteInTuneHold}
+                onSelectTargetNote={handleSelectScoreNote}
+              />
+            )}
+
+            {showMixer && <MixerPanel mixer={mixer} onChangeMixer={setMixer} />}
+
+            <TransportBar
               isPlaying={isPlaying}
-              waitMode={waitMode}
-              micSession={micSession}
-              micStarting={micStarting}
-              micError={micError}
-              onRetryMic={beginMic}
-              onStopMic={stopMic}
-              onChangeTuning={setTuning}
-              onToggleWaitMode={handleToggleWaitMode}
-              onHearTarget={handleHearTarget}
-              onNoteInTuneHold={handleNoteInTuneHold}
-              onSelectTargetNote={handleSelectScoreNote}
+              isBusy={isBusy}
+              bpm={bpm}
+              loopMode={effectiveLoopMode}
+              showTuner={showTuner}
+              showMixer={showMixer}
+              statusChord={activeBar.writtenChordLabel}
+              activeBeat={activeBeat}
+              phase={phase}
+              beatLabels={beatLabels}
+              audioStatus={audioStatus}
+              onTogglePlay={handleTogglePlay}
+              onChangeBpm={handleChangeBpm}
+              onCycleLoop={handleCycleLoop}
+              onToggleTuner={handleToggleTuner}
+              onToggleMixer={() => setShowMixer((v) => !v)}
             />
-          )}
-
-          {showMixer && <MixerPanel mixer={mixer} onChangeMixer={setMixer} />}
-
-          <TransportBar
-            isPlaying={isPlaying}
-            isBusy={isBusy}
-            bpm={bpm}
-            loopMode={effectiveLoopMode}
-            showTuner={showTuner}
-            showMixer={showMixer}
-            statusChord={activeBar.writtenChordLabel}
-            activeBeat={activeBeat}
-            phase={phase}
-            beatLabels={beatLabels}
-            audioStatus={audioStatus}
-            onTogglePlay={handleTogglePlay}
-            onChangeBpm={handleChangeBpm}
-            onCycleLoop={handleCycleLoop}
-            onToggleTuner={handleToggleTuner}
-            onToggleMixer={() => setShowMixer((v) => !v)}
-          />
-        </div>
-      </footer>
+          </div>
+        </footer>
+      )}
     </>
   );
 }
