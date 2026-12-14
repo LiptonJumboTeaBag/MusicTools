@@ -48,14 +48,19 @@ describe('CI & GitHub Pages workflow guards', () => {
     }
   });
 
-  it('runs build, tests, and lint on pull_request before merge while gating deploy', () => {
+  it('keeps github-pages strictly locked to non-PR deploys while capturing PR preview screenshots', () => {
     const pagesYml = readFileSync(join(WORKFLOWS_DIR, 'deploy-pages.yml'), 'utf8');
 
     expect(pagesYml).toContain('pull_request:');
     expect(pagesYml).toContain('npm test');
     expect(pagesYml).toContain('npm run lint');
     expect(pagesYml).toContain('npm run build');
+    expect(pagesYml).toContain('scripts/capture-pr-preview.mjs');
+    expect(pagesYml).toContain('actions/upload-artifact@v4');
+    // Least-privilege security: never write repo contents and never deploy PRs to github-pages
+    expect(pagesYml).not.toContain('contents: write');
     expect(pagesYml).toMatch(/if:\s*github\.event_name\s*!=\s*'pull_request'/);
+    expect(existsSync(join(REPO_ROOT, 'scripts', 'capture-pr-preview.mjs'))).toBe(true);
   });
 
   it('restricts issue-triage auto-labeling strictly to repository owner', () => {

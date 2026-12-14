@@ -13,8 +13,6 @@ on:
 
 permissions:
   contents: read
-  pages: write
-  id-token: write
 
 concurrency:
   group: pages-${{ github.ref }}
@@ -23,6 +21,9 @@ concurrency:
 jobs:
   build:
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pull-requests: write
     steps:
       - name: Checkout (SHA-256 compatible)
         env:
@@ -54,6 +55,53 @@ jobs:
       - name: Build production bundle
         run: npm run build
 
+      - name: Capture PR preview screenshots & run browser smoke check
+        if: github.event_name == 'pull_request'
+        run: node scripts/capture-pr-preview.mjs
+
+      - name: Upload PR preview screenshots artifact
+        if: github.event_name == 'pull_request'
+        uses: actions/upload-artifact@v4
+        with:
+          name: pr-${{ github.event.pull_request.number }}-screenshots
+          path: dist/__preview__/*.png
+          retention-days: 14
+
+      - name: Post or update PR preview summary comment
+        if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_REPO: ${{ github.repository }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          COMMIT_SHA: ${{ github.event.pull_request.head.sha }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          set -euo pipefail
+          MARKER="<!-- musictools-pr-preview -->"
+          SHORT_SHA="${COMMIT_SHA:0:7}"
+
+          BODY=$(cat <<EOF
+          ${MARKER}
+          ### PR Preview & Verification (\`${SHORT_SHA}\`)
+
+          - **Unit Tests & Lint**: Passed
+          - **Production Build**: Passed
+          - **Browser Smoke Check (Drills & Scores)**: Passed (0 console/HTTP errors)
+          - **Screenshots**: Download **\`pr-${PR_NUMBER}-screenshots\`** from the [workflow run artifacts](${RUN_URL}#artifacts) (\`preview-drills.png\`, \`preview-scores.png\`)
+
+          _Production \`github-pages\` remains locked to the default branch and deploys automatically upon merge._
+          EOF
+          )
+
+          EXISTING_ID=$(gh api "repos/${GH_REPO}/issues/${PR_NUMBER}/comments" \
+            --jq ".[] | select(.body | contains(\"${MARKER}\")) | .id" | head -n 1 || true)
+
+          if [ -n "$EXISTING_ID" ]; then
+            gh api -X PATCH "repos/${GH_REPO}/issues/comments/${EXISTING_ID}" -f body="$BODY" >/dev/null
+          else
+            gh api -X POST "repos/${GH_REPO}/issues/${PR_NUMBER}/comments" -f body="$BODY" >/dev/null
+          fi
+
       - name: Configure GitHub Pages
         if: github.event_name != 'pull_request'
         uses: actions/configure-pages@v5
@@ -66,6 +114,9 @@ jobs:
 
   deploy:
     if: github.event_name != 'pull_request'
+    permissions:
+      pages: write
+      id-token: write
     environment:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}
