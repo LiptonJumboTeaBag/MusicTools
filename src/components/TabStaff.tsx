@@ -1,4 +1,5 @@
-import type { ChordVoicing, TabMeasure } from '../scores/types';
+import { matchesVoiceFocus } from '../scores/practiceHelpers';
+import type { ChordVoicing, TabMeasure, VoiceFocus } from '../scores/types';
 import type { HoveredChordState } from './ChordDiagram';
 
 interface TabStaffProps {
@@ -7,6 +8,7 @@ interface TabStaffProps {
   activeMeasureKey: string | null;
   activeSlot: number | null;
   highlightedChord: string | null;
+  voiceFocus?: VoiceFocus;
   resolveVoicing: (label: string, measureNum: number) => ChordVoicing | null;
   onMeasureClick: (sectionId: string, measureNum: number) => void;
   onChordHover: (state: HoveredChordState | null) => void;
@@ -21,16 +23,18 @@ export function TabStaff({
   activeMeasureKey,
   activeSlot,
   highlightedChord,
+  voiceFocus = 'all',
   resolveVoicing,
   onMeasureClick,
   onChordHover,
   onChordClick,
 }: TabStaffProps) {
+  const hasRhLabels = measures.some((m) => m.events.some((ev) => Boolean(ev.rh)));
   const clefW = 32;
   const measW = 416;
   const rightPad = 14;
   const totalW = clefW + measures.length * measW + rightPad;
-  const totalH = 190;
+  const totalH = hasRhLabels ? 204 : 190;
 
   const chordY = 25;
   const mNumY = 41;
@@ -50,6 +54,8 @@ export function TabStaff({
       {/* String lines + left tuning labels */}
       {STRING_LABELS.map((label, s) => {
         const y = staffTop + s * strGap;
+        const stringNum = s + 1;
+        const inFocus = matchesVoiceFocus(stringNum, voiceFocus);
         return (
           <g key={label}>
             <line
@@ -58,7 +64,7 @@ export function TabStaff({
               x2={clefW + measures.length * measW}
               y2={y}
               stroke="var(--muted)"
-              strokeOpacity={0.36}
+              strokeOpacity={inFocus ? 0.36 : 0.16}
               strokeWidth={s >= 3 ? 1.25 : 1}
             />
             <text
@@ -69,6 +75,7 @@ export function TabStaff({
               fontFamily="var(--font-mono)"
               fontWeight={500}
               fill="var(--muted)"
+              opacity={inFocus ? 1 : 0.3}
             >
               {label}
             </text>
@@ -404,15 +411,18 @@ export function TabStaff({
               ) : null,
             )}
 
-            {/* Fret numbers with paper knockout */}
+            {/* Fret numbers with paper knockout + RH fingerings & escape rings */}
             {m.events.map((ev) => {
               const ex = slotX(ev.slot);
               const isSlotActive = isActiveMeasure && activeSlot === ev.slot;
+              const hasFocusedNote = ev.notes.some((n) => matchesVoiceFocus(n.string, voiceFocus));
 
               return (
                 <g key={`ev-${ev.slot}`} pointerEvents="none">
                   {ev.notes.map((n) => {
                     const ny = staffTop + (n.string - 1) * strGap;
+                    const inFocus = matchesVoiceFocus(n.string, voiceFocus);
+                    const isEscapeNote = Boolean(ev.escape) && n.fret === 0;
                     return (
                       <g key={`nt-${n.string}-${n.fret}`}>
                         <rect
@@ -421,7 +431,11 @@ export function TabStaff({
                           width={16}
                           height={16}
                           rx={4}
-                          fill={isSlotActive ? 'var(--accent)' : 'var(--paper)'}
+                          fill={isSlotActive && inFocus ? 'var(--accent)' : 'var(--paper)'}
+                          stroke={isEscapeNote ? 'var(--accent)' : undefined}
+                          strokeWidth={isEscapeNote ? 1.15 : undefined}
+                          strokeDasharray={isEscapeNote ? '2 2' : undefined}
+                          strokeOpacity={isEscapeNote ? (inFocus ? 0.85 : 0.22) : undefined}
                         />
                         <text
                           x={ex}
@@ -430,13 +444,28 @@ export function TabStaff({
                           fontSize={12.5}
                           fontFamily="var(--font-mono)"
                           fontWeight={600}
-                          fill={isSlotActive ? 'var(--paper)' : 'var(--ink)'}
+                          fill={isSlotActive && inFocus ? 'var(--paper)' : 'var(--ink)'}
+                          opacity={inFocus ? 1 : 0.22}
                         >
                           {n.fret}
                         </text>
                       </g>
                     );
                   })}
+                  {ev.rh && (
+                    <text
+                      x={ex}
+                      y={beamY + 14}
+                      textAnchor="middle"
+                      fontSize={10}
+                      fontFamily="var(--font-mono)"
+                      fontWeight={500}
+                      fill="var(--muted)"
+                      opacity={hasFocusedNote ? 1 : 0.22}
+                    >
+                      {ev.rh}
+                    </text>
+                  )}
                 </g>
               );
             })}

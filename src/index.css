@@ -1243,6 +1243,61 @@ h2 {
   overflow-x: auto;
 }
 
+/* Inline Anchor-Finger Chord Strip (Stage 2–3 Drills) */
+.drill-chord-strip {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 4px 6px;
+  border-bottom: 1px solid var(--rule);
+}
+
+.drill-chord-step {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.drill-chord-arrow {
+  font-family: var(--font-mono);
+  font-size: 0.78rem;
+  color: var(--muted);
+}
+
+.drill-chord-mini {
+  appearance: none;
+  border: 1px solid var(--rule);
+  background: var(--paper-elevated);
+  border-radius: 6px;
+  padding: 5px 7px 4px;
+  cursor: pointer;
+  display: inline-flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  color: inherit;
+  transition: border-color 0.12s ease, background 0.12s ease;
+}
+
+.drill-chord-mini:hover {
+  border-color: var(--accent);
+  background: #fff;
+}
+
+.drill-chord-mini.is-playing {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+}
+
+.drill-chord-mini-name {
+  font-family: var(--font-display);
+  font-size: 0.84rem;
+  font-weight: 600;
+  color: var(--ink);
+  line-height: 1.1;
+}
+
 .tab-staff-svg {
   display: block;
   width: 100%;

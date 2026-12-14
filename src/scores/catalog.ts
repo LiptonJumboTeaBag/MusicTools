@@ -214,12 +214,36 @@ const CHORD_BY_NAME = new Map(ONE_MORE_TIME_CHORDS.map((c) => [c.name, c]));
 const BRIDGE_G_VOICING: ChordVoicing = { name: 'G', frets: [3, -1, 0, 0, 0, 3], baseFret: 1 };
 const BRIDGE_F_VOICING: ChordVoicing = { name: 'F', frets: [1, -1, 3, -1, 1, 1], baseFret: 1 };
 
-function parseEvents(data: string): TabEvent[] {
+const SONG_ESCAPE_SLOTS: Record<number, number[]> = {
+  9: [3],
+  11: [3],
+  17: [3],
+  19: [3],
+  23: [3],
+  27: [3],
+  36: [3],
+  38: [3],
+  42: [3],
+  46: [3],
+  51: [3],
+  57: [3],
+  61: [3],
+  65: [3],
+  69: [3],
+  73: [3],
+  77: [3],
+};
+
+function parseEvents(
+  data: string,
+  opts?: { rh?: string[]; escapeSlots?: number[] },
+): TabEvent[] {
   const events: TabEvent[] = [];
   let pos = 0;
 
   if (data !== 'empty') {
-    for (const token of data.split(/\s+/)) {
+    const tokens = data.split(/\s+/);
+    tokens.forEach((token, idx) => {
       const [durRaw, notesStr] = token.split(':');
       const dur = durRaw as NoteDuration;
       const slots = DURATION_SLOTS[dur];
@@ -231,9 +255,18 @@ function parseEvents(data: string): TabEvent[] {
         const pitchName = `${PITCH_NAMES[midi % 12]}${Math.floor(midi / 12) - 1}`;
         return { string: st, fret, midi, pitchName };
       });
-      events.push({ slot: pos, dur, slots, notes });
+      const rh = opts?.rh?.[idx];
+      const escape = opts?.escapeSlots?.includes(pos) ? true : undefined;
+      events.push({
+        slot: pos,
+        dur,
+        slots,
+        notes,
+        ...(rh ? { rh } : {}),
+        ...(escape ? { escape } : {}),
+      });
       pos += slots;
-    }
+    });
   }
 
   return events;
@@ -244,18 +277,24 @@ function parseMeasure(raw: RawMeasureTuple): TabMeasure {
   return {
     num,
     bar,
-    events: parseEvents(data),
+    events: parseEvents(data, { escapeSlots: SONG_ESCAPE_SLOTS[num] }),
     chords: ONE_MORE_TIME_CHORD_MAP[data] ?? [],
   };
 }
 
-function buildCustomMeasures(
-  raws: Array<[number, BarlineKind, string, TabChordMark[]]>,
-): TabMeasure[] {
-  return raws.map(([num, bar, data, chords]) => ({
+type CustomMeasureTuple = [
+  number,
+  BarlineKind,
+  string,
+  TabChordMark[],
+  { rh?: string[]; escapeSlots?: number[] }?,
+];
+
+function buildCustomMeasures(raws: CustomMeasureTuple[]): TabMeasure[] {
+  return raws.map(([num, bar, data, chords, opts]) => ({
     num,
     bar,
-    events: parseEvents(data),
+    events: parseEvents(data, opts),
     chords,
   }));
 }
@@ -368,8 +407,20 @@ const ONE_MORE_TIME_DRILLS: ScoreDrill[] = [
     targetBpm: 66,
     measures: [1, 2],
     customMeasures: buildCustomMeasures([
-      [1, '', 'e:2/0+5/0 e:3/0 e:1/0+2/0 e:5/0 e:2/0+5/0 e:3/0 e:1/0+2/0 e:5/0', []],
-      [2, '', 'e:1/0+2/0+3/0+4/0 e:3/0 e:1/0+2/0 e:4/0 e:1/0+2/0+3/0+4/0 e:3/0 e:1/0+2/0 e:4/0', []],
+      [
+        1,
+        '',
+        'e:2/0+5/0 e:3/0 e:1/0+2/0 e:5/0 e:2/0+5/0 e:3/0 e:1/0+2/0 e:5/0',
+        [],
+        { rh: ['p+m', 'i', 'm+a', 'p', 'p+m', 'i', 'm+a', 'p'] },
+      ],
+      [
+        2,
+        '',
+        'e:1/0+2/0+3/0+4/0 e:3/0 e:1/0+2/0 e:4/0 e:1/0+2/0+3/0+4/0 e:3/0 e:1/0+2/0 e:4/0',
+        [],
+        { rh: ['p+i+m+a', 'i', 'm+a', 'p', 'p+i+m+a', 'i', 'm+a', 'p'] },
+      ],
     ]),
   },
   {
@@ -383,8 +434,20 @@ const ONE_MORE_TIME_DRILLS: ScoreDrill[] = [
     targetBpm: 66,
     measures: [1, 2],
     customMeasures: buildCustomMeasures([
-      [1, '', 'e:2/0+3/0+5/0 e:4/0 e:2/0+3/0 e:4/0 e:2/0+3/0+5/0 e:4/0 e:2/0+3/0 e:4/0', []],
-      [2, '', 'e:2/0+3/0+6/0 e:4/0 e:2/0+3/0 e:4/0 e:2/0+3/0+6/0 e:4/0 e:1/0 e:6/0', []],
+      [
+        1,
+        '',
+        'e:2/0+3/0+5/0 e:4/0 e:2/0+3/0 e:4/0 e:2/0+3/0+5/0 e:4/0 e:2/0+3/0 e:4/0',
+        [],
+        { rh: ['p+i+m', 'p', 'i+m', 'p', 'p+i+m', 'p', 'i+m', 'p'] },
+      ],
+      [
+        2,
+        '',
+        'e:2/0+3/0+6/0 e:4/0 e:2/0+3/0 e:4/0 e:2/0+3/0+6/0 e:4/0 e:1/0 e:6/0',
+        [],
+        { rh: ['p+i+m', 'p', 'i+m', 'p', 'p+i+m', 'p', 'a', 'p'] },
+      ],
     ]),
   },
   {
@@ -398,8 +461,20 @@ const ONE_MORE_TIME_DRILLS: ScoreDrill[] = [
     targetBpm: 64,
     measures: [1, 2],
     customMeasures: buildCustomMeasures([
-      [1, '', 'e:5/0 e:3/0 e:1/0 e:5/0 e:6/0 e:4/0 e:1/0+2/0+3/0 e:4/0', []],
-      [2, '', 'e:6/0 e:4/0 e:1/0+2/0 e:4/0 e:6/0 e:1/0 e:2/0 e:3/0', []],
+      [
+        1,
+        '',
+        'e:5/0 e:3/0 e:1/0 e:5/0 e:6/0 e:4/0 e:1/0+2/0+3/0 e:4/0',
+        [],
+        { rh: ['p', 'i', 'a', 'p', 'p', 'p', 'i+m+a', 'p'] },
+      ],
+      [
+        2,
+        '',
+        'e:6/0 e:4/0 e:1/0+2/0 e:4/0 e:6/0 e:1/0 e:2/0 e:3/0',
+        [],
+        { rh: ['p', 'p', 'm+a', 'p', 'p', 'a', 'm', 'i'] },
+      ],
     ]),
   },
 
@@ -414,6 +489,12 @@ const ONE_MORE_TIME_DRILLS: ScoreDrill[] = [
     startBpm: 40,
     targetBpm: 60,
     measures: [1, 2],
+    chordShapes: [
+      { label: 'Aadd9', anchorStrings: [1, 3] },
+      { label: 'A+(add9)', anchorStrings: [1, 3] },
+      { label: 'Dmaj7', anchorStrings: [3] },
+      { label: 'Dm6', anchorStrings: [1, 3] },
+    ],
     customMeasures: buildCustomMeasures([
       [
         1,
@@ -445,6 +526,12 @@ const ONE_MORE_TIME_DRILLS: ScoreDrill[] = [
     startBpm: 38,
     targetBpm: 60,
     measures: [1, 2],
+    chordShapes: [
+      { label: 'C#m' },
+      { label: 'F#m', anchorStrings: [1, 4] },
+      { label: 'Bm', anchorStrings: [1, 4] },
+      { label: 'F' },
+    ],
     customMeasures: buildCustomMeasures([
       [
         1,
@@ -476,6 +563,7 @@ const ONE_MORE_TIME_DRILLS: ScoreDrill[] = [
     startBpm: 42,
     targetBpm: 60,
     measures: [1, 2],
+    chordShapes: [{ label: 'Bm' }, { label: 'F' }, { label: 'Bm7' }, { label: 'E' }],
     customMeasures: buildCustomMeasures([
       [
         1,
@@ -485,6 +573,7 @@ const ONE_MORE_TIME_DRILLS: ScoreDrill[] = [
           { slot: 0, label: 'Bm' },
           { slot: 4, label: 'F' },
         ],
+        { escapeSlots: [3, 7] },
       ],
       [
         2,
@@ -494,6 +583,7 @@ const ONE_MORE_TIME_DRILLS: ScoreDrill[] = [
           { slot: 0, label: 'Bm7' },
           { slot: 4, label: 'E' },
         ],
+        { escapeSlots: [3, 7] },
       ],
     ]),
   },
@@ -509,6 +599,12 @@ const ONE_MORE_TIME_DRILLS: ScoreDrill[] = [
     startBpm: 44,
     targetBpm: 60,
     measures: [1, 2],
+    chordShapes: [
+      { label: 'Aadd9', anchorStrings: [1, 3] },
+      { label: 'A+(add9)', anchorStrings: [1, 3] },
+      { label: 'D6/A', anchorStrings: [1, 3] },
+      { label: 'Dm6/A', anchorStrings: [1, 3] },
+    ],
     customMeasures: buildCustomMeasures([
       [
         1,
@@ -518,6 +614,7 @@ const ONE_MORE_TIME_DRILLS: ScoreDrill[] = [
           { slot: 0, label: 'Aadd9' },
           { slot: 4, label: 'A+(add9)' },
         ],
+        { rh: ['p+m', 'i+m+a', 'p+m', 'i+m+a'] },
       ],
       [
         2,
@@ -527,6 +624,7 @@ const ONE_MORE_TIME_DRILLS: ScoreDrill[] = [
           { slot: 0, label: 'D6/A' },
           { slot: 4, label: 'Dm6/A' },
         ],
+        { rh: ['p+m', 'i+m+a', 'p+m', 'i+m+a'] },
       ],
     ]),
   },
@@ -540,6 +638,12 @@ const ONE_MORE_TIME_DRILLS: ScoreDrill[] = [
     startBpm: 44,
     targetBpm: 60,
     measures: [1, 2],
+    chordShapes: [
+      { label: 'Bm', anchorStrings: [1, 4, 5] },
+      { label: 'Bm(maj7)', anchorStrings: [1, 4, 5] },
+      { label: 'Bm7', anchorStrings: [1, 5] },
+      { label: 'E' },
+    ],
     customMeasures: buildCustomMeasures([
       [
         1,
@@ -549,6 +653,7 @@ const ONE_MORE_TIME_DRILLS: ScoreDrill[] = [
           { slot: 0, label: 'Bm' },
           { slot: 4, label: 'Bm(maj7)' },
         ],
+        { rh: ['p+i', 'i+a', 'p+i', 'i+a'] },
       ],
       [
         2,
@@ -558,6 +663,7 @@ const ONE_MORE_TIME_DRILLS: ScoreDrill[] = [
           { slot: 0, label: 'Bm7' },
           { slot: 4, label: 'E' },
         ],
+        { rh: ['p+i', 'a', 'p', 'p+i', 'i+m+a'], escapeSlots: [3] },
       ],
     ]),
   },
