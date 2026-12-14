@@ -28,4 +28,42 @@ describe('SCORES_CATALOG', () => {
     expect(bridgeG?.baseFret).toBe(1);
     expect(bridgeG?.frets).toEqual([3, -1, 0, 0, 0, 3]);
   });
+
+  it('covers m2–85 contiguously in fullSections aligned to 8-bar verses and 4-bar choruses', () => {
+    const flattened = ONE_MORE_TIME_SCORE.fullSections.flatMap((sec) => sec.measures);
+    const expected = Array.from({ length: 84 }, (_, idx) => idx + 2);
+    expect(flattened).toEqual(expected);
+
+    for (const sec of ONE_MORE_TIME_SCORE.fullSections) {
+      expect(sec.title).not.toMatch(/^\d+:\d+/);
+      if (sec.title.startsWith('Verse')) {
+        expect(sec.measures.length, sec.title).toBe(8);
+        expect(ONE_MORE_TIME_SCORE.measures.get(sec.measures[0])?.chords[0]?.label).toBe('Aadd9');
+      }
+      if (sec.title.startsWith('Chorus')) {
+        expect(sec.measures.length % 4, sec.title).toBe(0);
+        expect(ONE_MORE_TIME_SCORE.measures.get(sec.measures[0])?.chords[0]?.label).toBe('A');
+      }
+    }
+  });
+
+  it('represents every unique musical measure pattern of the piece in compactSections', () => {
+    const signature = (measureNum: number) => {
+      const m = ONE_MORE_TIME_SCORE.measures.get(measureNum);
+      return JSON.stringify(
+        m?.events.map((ev) => [ev.slot, ev.dur, ev.notes.map((n) => `${n.string}/${n.fret}`)]),
+      );
+    };
+
+    const allUnique = new Set<string>();
+    for (let m = 2; m <= 85; m += 1) {
+      allUnique.add(signature(m));
+    }
+
+    const compactUnique = new Set(
+      ONE_MORE_TIME_SCORE.compactSections.flatMap((sec) => sec.measures).map(signature),
+    );
+
+    expect(compactUnique).toEqual(allUnique);
+  });
 });

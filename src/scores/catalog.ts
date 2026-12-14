@@ -31,9 +31,9 @@ const ONE_MORE_TIME_RAW: RawMeasureTuple[] = [
   [8, '', 'e:2/5+5/4 e:3/6+4/6 e:1/4+2/5 e:6/4 e:2/2+3/2+6/2 e:4/4 e:1/2+2/2 e:4/4'],
   [9, '', 'e:2/3+3/4+5/2 e:4/4 e:1/2+2/3 e:5/0 e:2/1+3/2+6/1 e:3/2 e:1/1 e:6/1'],
   [10, '', 'e:2/5+5/4 e:3/6+4/6 e:1/4+2/5 e:6/4 e:2/2+3/2+6/2 e:4/4 e:1/2+2/2 e:4/4'],
-  [11, '', 'e:2/3+3/4+5/2 e:4/4 e:1/2+2/3 e:5/0 e:2/1+3/2+6/1 e:3/2 e:1/1 e:6/1'],
+  [11, '||', 'e:2/3+3/4+5/2 e:4/4 e:1/2+2/3 e:5/0 e:2/1+3/2+6/1 e:3/2 e:1/1 e:6/1'],
   [12, '', 'e:2/5+5/0 e:3/6 e:1/7+2/5 e:5/0 e:2/6+5/0 e:3/6 e:1/7+2/6 e:5/0'],
-  [13, '||', 'e:1/9+2/7+3/7+4/0 e:3/7 e:1/9+2/7 e:4/0 e:1/7+2/6+3/7+4/0 e:3/7 e:1/7+2/6 e:4/0'],
+  [13, '', 'e:1/9+2/7+3/7+4/0 e:3/7 e:1/9+2/7 e:4/0 e:1/7+2/6+3/7+4/0 e:3/7 e:1/7+2/6 e:4/0'],
   [14, '', 'e:2/5+5/0 e:3/6 e:1/7+2/5 e:5/0 e:2/6+5/0 e:3/6 e:1/7+2/6 e:5/0'],
   [15, '', 'e:1/9+2/7+3/7+4/0 e:3/7 e:1/9+2/7 e:4/0 e:1/7+2/6+3/7+4/0 e:3/7 e:1/7+2/6 e:4/0'],
   [16, '', 'e:2/5+5/4 e:3/6+4/6 e:1/4+2/5 e:6/4 e:2/2+3/2+6/2 e:4/4 e:1/2+2/2 e:4/4'],
@@ -66,7 +66,7 @@ const ONE_MORE_TIME_RAW: RawMeasureTuple[] = [
   [43, '', 'e:1/0+2/2+3/2+5/0 e:4/2 e:2/2+3/2 e:4/2 e:2/2+3/1+5/0 e:4/2 e:2/2+3/1 e:4/2'],
   [44, '', 'e:2/3+3/4+6/3 e:4/5 e:2/3+3/4 e:4/5 e:2/2+3/3+6/2 e:4/4 e:1/2 e:6/2'],
   [45, '', 'e:2/3+5/2 e:3/4 e:1/2 e:5/2 e:3/3+5/2 e:4/4 e:1/2 e:5/2'],
-  [46, '', 'e:5/2 e:3/2 e:1/2 e:5/0 h:1/0+2/0+3/1+4/2+5/2+6/0'],
+  [46, '||', 'e:5/2 e:3/2 e:1/2 e:5/0 h:1/0+2/0+3/1+4/2+5/2+6/0'],
   [47, '', 'e:2/3+3/4+6/3 e:5/5 e:2/3+3/4 e:6/3 e:2/3+3/4+6/3 e:5/5 e:2/3+3/4 e:6/5'],
   [48, '', 'e:1/0+2/2+5/0 e:4/2 e:2/2+3/2 e:5/0 q:1/0+2/2+3/2+4/2+5/0 e:2/2+3/2 e:5/0'],
   [49, '||', 'e:2/3+3/4+6/3 e:5/5 e:2/3+3/4 e:6/3 h:2/3+3/4+4/5+6/3'],
@@ -85,9 +85,9 @@ const ONE_MORE_TIME_RAW: RawMeasureTuple[] = [
   [62, '', 'e:1/0+2/2+3/2+5/0 e:4/2 e:2/2+3/2 e:4/2 e:2/2+3/1+5/0 e:4/2 e:2/2+3/1 e:4/2'],
   [63, '', 'e:2/3+3/4+6/3 e:4/5 e:2/3+3/4 e:4/5 e:2/2+3/3+6/2 e:4/4 e:1/2 e:6/2'],
   [64, '', 'e:2/3+5/2 e:3/4 e:1/2 e:5/2 e:3/3+5/2 e:4/4 e:1/2 e:5/2'],
-  [65, '', 'e:5/2 e:3/2 e:1/2 e:5/0 h:1/0+2/0+3/1+4/2+5/2+6/0'],
+  [65, '||', 'e:5/2 e:3/2 e:1/2 e:5/0 h:1/0+2/0+3/1+4/2+5/2+6/0'],
   [66, '', 'e:1/0+2/2+3/2+5/0 e:4/2 e:2/2+3/2 e:4/2 e:2/2+3/1+5/0 e:4/2 e:2/2+3/1 e:4/2'],
-  [67, '||', 'e:2/3+3/4+6/3 e:4/5 e:2/3+3/4 e:4/5 e:2/2+3/3+6/2 e:4/4 e:1/2 e:6/2'],
+  [67, '', 'e:2/3+3/4+6/3 e:4/5 e:2/3+3/4 e:4/5 e:2/2+3/3+6/2 e:4/4 e:1/2 e:6/2'],
   [68, '', 'e:2/3+5/2 e:3/4 e:1/2 e:5/2 e:3/3+5/2 e:4/4 e:1/2 e:5/2'],
   [69, '', 'e:5/2 e:3/2 e:1/2 e:5/0 h:1/0+2/0+3/1+4/2+5/2+6/0'],
   [70, '', 'e:1/0+2/2+3/2+5/0 e:4/2 e:2/2+3/2 e:4/2 e:2/2+3/1+5/0 e:4/2 e:2/2+3/1 e:4/2'],
@@ -97,7 +97,7 @@ const ONE_MORE_TIME_RAW: RawMeasureTuple[] = [
   [74, '', 'e:1/0+2/2+3/2+5/0 e:4/2 e:2/2+3/2 e:4/2 e:2/2+3/1+5/0 e:4/2 e:2/2+3/1 e:4/2'],
   [75, '', 'e:2/3+3/4+6/3 e:4/5 e:2/3+3/4 e:4/5 e:2/2+3/3+6/2 e:4/4 e:1/2 e:6/2'],
   [76, '', 'e:2/3+5/2 e:3/4 e:1/2 e:5/2 e:3/3+5/2 e:4/4 e:1/2 e:5/2'],
-  [77, '', 'e:5/2 e:3/2 e:1/2 e:5/0 h:1/0+2/0+3/1+4/2+5/2+6/0'],
+  [77, '||', 'e:5/2 e:3/2 e:1/2 e:5/0 h:1/0+2/0+3/1+4/2+5/2+6/0'],
   [78, '', 'e:2/3+3/4+6/3 e:5/5 e:2/3+3/4 e:6/3 e:2/3+3/4+6/3 e:5/5 e:2/3+3/4 e:6/5'],
   [79, '', 'e:1/0+2/2+5/0 e:4/2 e:2/2+3/2 e:5/0 q:1/0+2/2+3/2+4/2+5/0 e:2/2+3/2 e:5/0'],
   [80, '', 'e:2/3+3/4+6/3 e:5/5 e:2/3+3/4 e:6/3 e:2/3+3/4+6/3 e:5/5 e:2/3+3/4 e:6/5'],
@@ -244,42 +244,92 @@ function parseMeasure(raw: RawMeasureTuple): TabMeasure {
   };
 }
 
+/**
+ * Unique musical building blocks of the piece — every distinct riff, cadence,
+ * and harmonic pattern appears once with zero redundant repeats.
+ */
 const COMPACT_SECTIONS: ScoreSection[] = [
   { id: 'intro', title: 'Intro', badge: 'm2–3 ×2', measures: [2, 3], repeats: 2 },
-  { id: 'verse1', title: 'Verse', badge: 'm4–13', measures: [4, 5, 6, 7, 8, 9, 10, 11, 12, 13] },
-  { id: 'prechorus', title: 'Pre-Chorus', badge: 'm14–19', measures: [14, 15, 16, 17, 18, 19] },
-  { id: 'chorus', title: 'Chorus', badge: 'm20–27', measures: [20, 21, 22, 23, 24, 25, 26, 27] },
-  { id: 'interlude', title: '1:38', badge: 'm28–30', measures: [28, 29, 30] },
+  {
+    id: 'verse-pedal',
+    title: 'Verse · Pedal',
+    badge: 'm4–5 ×2',
+    measures: [4, 5],
+    repeats: 2,
+  },
+  {
+    id: 'verse-barre',
+    title: 'Verse · Barre',
+    badge: 'm16–19',
+    measures: [16, 17, 18, 19],
+  },
+  {
+    id: 'chorus',
+    title: 'Chorus',
+    badge: 'm20–27',
+    measures: [20, 21, 22, 23, 24, 25, 26, 27],
+  },
+  { id: 'vamp', title: 'G–A–G Vamp', badge: 'm28–30', measures: [28, 29, 30] },
   { id: 'bridge', title: 'Bridge', badge: 'm50–53', measures: [50, 51, 52, 53] },
-  { id: 'tag', title: '3:53 Tag', badge: 'm78–82', measures: [78, 79, 80, 81, 82] },
   { id: 'outro', title: 'Outro', badge: 'm83–85', measures: [83, 84, 85] },
 ];
 
+/**
+ * Complete through-composed song form (m2–85) aligned strictly to 8-bar verse
+ * periods (VA×2 + VB×2), 4-bar chorus cycles, and standalone G–A–G interludes.
+ */
 const FULL_SECTIONS: ScoreSection[] = [
   { id: 'intro', title: 'Intro', badge: 'm2–3 ×2', measures: [2, 3], repeats: 2 },
-  { id: 'verse1', title: 'Verse 1', badge: 'm4–13', measures: [4, 5, 6, 7, 8, 9, 10, 11, 12, 13] },
-  { id: 'pre1', title: 'Pre-Chorus 1', badge: 'm14–19', measures: [14, 15, 16, 17, 18, 19] },
-  { id: 'chorus1', title: 'Chorus 1', badge: 'm20–27', measures: [20, 21, 22, 23, 24, 25, 26, 27] },
-  { id: 'interlude1', title: '1:38', badge: 'm28–30', measures: [28, 29, 30] },
-  { id: 'pre2', title: 'Pre-Chorus 2', badge: 'm31–38', measures: [31, 32, 33, 34, 35, 36, 37, 38] },
+  {
+    id: 'verse1a',
+    title: 'Verse 1A',
+    badge: 'm4–11',
+    measures: [4, 5, 6, 7, 8, 9, 10, 11],
+  },
+  {
+    id: 'verse1b',
+    title: 'Verse 1B',
+    badge: 'm12–19',
+    measures: [12, 13, 14, 15, 16, 17, 18, 19],
+  },
+  {
+    id: 'chorus1',
+    title: 'Chorus 1',
+    badge: 'm20–27',
+    measures: [20, 21, 22, 23, 24, 25, 26, 27],
+  },
+  { id: 'interlude1', title: 'Interlude 1', badge: 'm28–30', measures: [28, 29, 30] },
+  {
+    id: 'verse2',
+    title: 'Verse 2',
+    badge: 'm31–38',
+    measures: [31, 32, 33, 34, 35, 36, 37, 38],
+  },
   {
     id: 'chorus2',
     title: 'Chorus 2',
-    badge: 'm39–49',
-    measures: [39, 40, 41, 42, 43, 44, 45, 46, 47, 48, 49],
+    badge: 'm39–46',
+    measures: [39, 40, 41, 42, 43, 44, 45, 46],
   },
+  { id: 'interlude2', title: 'Interlude 2', badge: 'm47–49', measures: [47, 48, 49] },
   { id: 'bridge', title: 'Bridge', badge: 'm50–53', measures: [50, 51, 52, 53] },
   {
     id: 'chorus3',
     title: 'Chorus 3',
-    badge: 'm54–67',
-    measures: [54, 55, 56, 57, 58, 59, 60, 61, 62, 63, 64, 65, 66, 67],
+    badge: 'm54–65',
+    measures: [54, 55, 56, 57, 58, 59, 60, 61, 62, 63, 64, 65],
   },
   {
-    id: 'tag353',
-    title: '3:53',
-    badge: 'm68–82',
-    measures: [68, 69, 70, 71, 72, 73, 74, 75, 76, 77, 78, 79, 80, 81, 82],
+    id: 'chorus4',
+    title: 'Chorus 4',
+    badge: 'm66–77',
+    measures: [66, 67, 68, 69, 70, 71, 72, 73, 74, 75, 76, 77],
+  },
+  {
+    id: 'final-vamp',
+    title: 'Final Vamp',
+    badge: 'm78–82',
+    measures: [78, 79, 80, 81, 82],
   },
   { id: 'outro', title: 'Outro', badge: 'm83–85', measures: [83, 84, 85] },
 ];
