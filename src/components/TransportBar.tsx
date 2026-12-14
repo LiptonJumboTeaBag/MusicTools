@@ -7,7 +7,6 @@ interface TransportBarProps {
   isBusy: boolean;
   bpm: number;
   loopMode: LoopMode;
-  saxMuted: boolean;
   showTuner: boolean;
   showMixer: boolean;
   statusChord: string;
@@ -18,7 +17,6 @@ interface TransportBarProps {
   onTogglePlay: () => void;
   onChangeBpm: (bpm: number) => void;
   onCycleLoop: () => void;
-  onTogglePlayAlong: () => void;
   onToggleTuner: () => void;
   onToggleMixer: () => void;
 }
@@ -28,7 +26,6 @@ export function TransportBar({
   isBusy,
   bpm,
   loopMode,
-  saxMuted,
   showTuner,
   showMixer,
   statusChord,
@@ -39,7 +36,6 @@ export function TransportBar({
   onTogglePlay,
   onChangeBpm,
   onCycleLoop,
-  onTogglePlayAlong,
   onToggleTuner,
   onToggleMixer,
 }: TransportBarProps) {
@@ -153,18 +149,6 @@ export function TransportBar({
           >
             <span className="dot" />
             {loopLabel}
-          </button>
-
-          <button
-            type="button"
-            id="play-along-toggle"
-            className="toggle-chip"
-            aria-pressed={saxMuted}
-            title="Mute Guide Sax (Play-Along)"
-            onClick={onTogglePlayAlong}
-          >
-            <span className="dot" />
-            No Sax
           </button>
 
           <button

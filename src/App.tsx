@@ -501,15 +501,30 @@ export default function App() {
             <select
               id="instrument-select"
               className="pill-select no-print"
-              aria-label="Horn transposition"
-              value={instrumentId}
-              onChange={(e) => setInstrumentId(e.target.value as InstrumentId)}
+              aria-label="Horn transposition and guide sax"
+              value={mixer.sax.muted ? `${instrumentId}:nosax` : instrumentId}
+              onChange={(e) => {
+                const raw = e.target.value;
+                const isNoSax = raw.endsWith(':nosax');
+                const nextInst = (isNoSax ? raw.replace(':nosax', '') : raw) as InstrumentId;
+                setInstrumentId(nextInst);
+                setMixer((m) => ({ ...m, sax: { ...m.sax, muted: isNoSax } }));
+              }}
             >
-              {INSTRUMENT_LIST.map((inst) => (
-                <option key={inst.id} value={inst.id}>
-                  {inst.shortLabel}
-                </option>
-              ))}
+              <optgroup label="With Guide Sax">
+                {INSTRUMENT_LIST.map((inst) => (
+                  <option key={inst.id} value={inst.id}>
+                    {inst.shortLabel}
+                  </option>
+                ))}
+              </optgroup>
+              <optgroup label="No Sax (Backing Only)">
+                {INSTRUMENT_LIST.map((inst) => (
+                  <option key={`${inst.id}:nosax`} value={`${inst.id}:nosax`}>
+                    No Sax · {inst.shortLabel}
+                  </option>
+                ))}
+              </optgroup>
             </select>
           </div>
 
@@ -642,7 +657,6 @@ export default function App() {
             isBusy={isBusy}
             bpm={bpm}
             loopMode={effectiveLoopMode}
-            saxMuted={mixer.sax.muted}
             showTuner={showTuner}
             showMixer={showMixer}
             statusChord={activeBar.writtenChordLabel}
@@ -653,9 +667,6 @@ export default function App() {
             onTogglePlay={handleTogglePlay}
             onChangeBpm={handleChangeBpm}
             onCycleLoop={handleCycleLoop}
-            onTogglePlayAlong={() =>
-              setMixer((m) => ({ ...m, sax: { ...m.sax, muted: !m.sax.muted } }))
-            }
             onToggleTuner={() => setShowTuner((v) => !v)}
             onToggleMixer={() => setShowMixer((v) => !v)}
           />
