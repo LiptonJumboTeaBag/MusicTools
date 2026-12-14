@@ -18,7 +18,7 @@ function getRepoObjectFormat(): string | null {
 }
 
 describe('CI & GitHub Pages workflow guards', () => {
-  it('ensures workflows are compatible with SHA-256 repositories', () => {
+  it('ensures workflows that check out code are compatible with SHA-256 repositories', () => {
     const objectFormat = getRepoObjectFormat();
     expect(existsSync(WORKFLOWS_DIR)).toBe(true);
 
@@ -37,10 +37,13 @@ describe('CI & GitHub Pages workflow guards', () => {
           `${file} uses actions/checkout@v1-v4 which breaks on SHA-256 repos`,
         ).not.toMatch(/uses:\s*actions\/checkout@v[1-4]\b/);
 
-        expect(
-          content,
-          `${file} must explicitly handle SHA-256 checkout (--object-format=sha256 or git clone)`,
-        ).toMatch(/--object-format=sha256|git\s+clone/);
+        const checksOutCode = /checkout|git\s+(clone|fetch|init)/i.test(content);
+        if (checksOutCode) {
+          expect(
+            content,
+            `${file} must explicitly handle SHA-256 checkout (--object-format=sha256 or git clone)`,
+          ).toMatch(/--object-format=sha256|git\s+clone/);
+        }
       }
     }
   });
@@ -53,6 +56,14 @@ describe('CI & GitHub Pages workflow guards', () => {
     expect(pagesYml).toContain('npm run lint');
     expect(pagesYml).toContain('npm run build');
     expect(pagesYml).toMatch(/if:\s*github\.event_name\s*!=\s*'pull_request'/);
+  });
+
+  it('restricts issue-triage auto-labeling strictly to repository owner', () => {
+    const triageYml = readFileSync(join(WORKFLOWS_DIR, 'issue-triage.yml'), 'utf8');
+
+    expect(triageYml).toContain('issues:');
+    expect(triageYml).toContain('github.event.issue.user.login == github.repository_owner');
+    expect(triageYml).toContain('agent-ready');
   });
 
   it('keeps relative Vite base path so GitHub Pages subpath assets load cleanly', () => {
