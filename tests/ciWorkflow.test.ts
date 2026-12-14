@@ -48,7 +48,7 @@ describe('CI & GitHub Pages workflow guards', () => {
     }
   });
 
-  it('runs build, tests, lint, and same-repo PR previews with cleanup on PR close', () => {
+  it('keeps github-pages strictly locked to non-PR deploys while capturing PR preview screenshots', () => {
     const pagesYml = readFileSync(join(WORKFLOWS_DIR, 'deploy-pages.yml'), 'utf8');
 
     expect(pagesYml).toContain('pull_request:');
@@ -56,9 +56,10 @@ describe('CI & GitHub Pages workflow guards', () => {
     expect(pagesYml).toContain('npm run lint');
     expect(pagesYml).toContain('npm run build');
     expect(pagesYml).toContain('scripts/capture-pr-preview.mjs');
-    // Security guard: never publish PR previews or write gh-pages for external forks
-    expect(pagesYml).toContain('github.event.pull_request.head.repo.full_name == github.repository');
-    expect(pagesYml).toContain('cleanup:');
+    expect(pagesYml).toContain('actions/upload-artifact@v4');
+    // Least-privilege security: never write repo contents and never deploy PRs to github-pages
+    expect(pagesYml).not.toContain('contents: write');
+    expect(pagesYml).toMatch(/if:\s*github\.event_name\s*!=\s*'pull_request'/);
     expect(existsSync(join(REPO_ROOT, 'scripts', 'capture-pr-preview.mjs'))).toBe(true);
   });
 
