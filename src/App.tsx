@@ -6,6 +6,7 @@ import {
   type MixerState,
   type PlaybackVisualEvent,
 } from './audio/jazzEngine';
+import { startMicSession, type MicSession } from './audio/micInput';
 import { DrillControls, type SpeedBuilderConfig } from './components/DrillControls';
 import { IntonationTracker } from './components/IntonationTracker';
 import { KeyGrid } from './components/KeyGrid';
@@ -63,6 +64,11 @@ export default function App() {
   // Dock drawers (closed by default so music is the hero; 1-click toggle from bottom dock)
   const [showTuner, setShowTuner] = useState<boolean>(false);
   const [showMixer, setShowMixer] = useState<boolean>(false);
+  const [micSession, setMicSession] = useState<MicSession | null>(null);
+  const [micStarting, setMicStarting] = useState<boolean>(false);
+  const [micError, setMicError] = useState<string | null>(null);
+  const micSessionRef = useRef<MicSession | null>(null);
+  const micReqIdRef = useRef<number>(0);
 
   // Intonation & Tuning
   const [waitMode, setWaitMode] = useState<boolean>(false);
@@ -405,6 +411,63 @@ export default function App() {
     return ['1', '2', '3', '4'];
   }, [activeBar, phase]);
 
+  const stopMic = useCallback(() => {
+    micReqIdRef.current += 1;
+    if (micSessionRef.current) {
+      micSessionRef.current.stop();
+      micSessionRef.current = null;
+    }
+    setMicSession(null);
+    setMicStarting(false);
+  }, []);
+
+  const beginMic = useCallback(() => {
+    stopMic();
+    const reqId = ++micReqIdRef.current;
+    setMicError(null);
+    setMicStarting(true);
+
+    // Called synchronously inside the click gesture so Safari/iOS unlocks AudioContext immediately
+    startMicSession()
+      .then((session) => {
+        if (micReqIdRef.current !== reqId) {
+          session.stop();
+          return;
+        }
+        micSessionRef.current = session;
+        setMicSession(session);
+        setMicStarting(false);
+      })
+      .catch((err: unknown) => {
+        if (micReqIdRef.current !== reqId) return;
+        const msg =
+          err instanceof DOMException && err.name === 'NotAllowedError'
+            ? 'Mic permission blocked in browser settings.'
+            : 'Mic unavailable — click Demo or check browser mic permissions.';
+        setMicError(msg);
+        setMicStarting(false);
+      });
+  }, [stopMic]);
+
+  useEffect(() => {
+    return () => {
+      if (micSessionRef.current) {
+        micSessionRef.current.stop();
+        micSessionRef.current = null;
+      }
+    };
+  }, []);
+
+  const handleToggleTuner = useCallback(() => {
+    if (showTuner) {
+      stopMic();
+      setShowTuner(false);
+    } else {
+      setShowTuner(true);
+      beginMic();
+    }
+  }, [showTuner, stopMic, beginMic]);
+
   return (
     <>
       <main className={`studio-page${showTuner ? ' has-tuner-open' : ''}`}>
@@ -501,15 +564,30 @@ export default function App() {
             <select
               id="instrument-select"
               className="pill-select no-print"
-              aria-label="Horn transposition"
-              value={instrumentId}
-              onChange={(e) => setInstrumentId(e.target.value as InstrumentId)}
+              aria-label="Horn transposition and guide sax"
+              value={mixer.sax.muted ? `${instrumentId}:nosax` : instrumentId}
+              onChange={(e) => {
+                const raw = e.target.value;
+                const isNoSax = raw.endsWith(':nosax');
+                const nextInst = (isNoSax ? raw.replace(':nosax', '') : raw) as InstrumentId;
+                setInstrumentId(nextInst);
+                setMixer((m) => ({ ...m, sax: { ...m.sax, muted: isNoSax } }));
+              }}
             >
-              {INSTRUMENT_LIST.map((inst) => (
-                <option key={inst.id} value={inst.id}>
-                  {inst.shortLabel}
-                </option>
-              ))}
+              <optgroup label="With Guide Sax">
+                {INSTRUMENT_LIST.map((inst) => (
+                  <option key={inst.id} value={inst.id}>
+                    {inst.shortLabel}
+                  </option>
+                ))}
+              </optgroup>
+              <optgroup label="No Sax (Backing Only)">
+                {INSTRUMENT_LIST.map((inst) => (
+                  <option key={`${inst.id}:nosax`} value={`${inst.id}:nosax`}>
+                    No Sax · {inst.shortLabel}
+                  </option>
+                ))}
+              </optgroup>
             </select>
           </div>
 
@@ -627,6 +705,11 @@ export default function App() {
               tuning={tuning}
               isPlaying={isPlaying}
               waitMode={waitMode}
+              micSession={micSession}
+              micStarting={micStarting}
+              micError={micError}
+              onRetryMic={beginMic}
+              onStopMic={stopMic}
               onChangeTuning={setTuning}
               onToggleWaitMode={handleToggleWaitMode}
               onHearTarget={handleHearTarget}
@@ -642,7 +725,6 @@ export default function App() {
             isBusy={isBusy}
             bpm={bpm}
             loopMode={effectiveLoopMode}
-            saxMuted={mixer.sax.muted}
             showTuner={showTuner}
             showMixer={showMixer}
             statusChord={activeBar.writtenChordLabel}
@@ -653,10 +735,7 @@ export default function App() {
             onTogglePlay={handleTogglePlay}
             onChangeBpm={handleChangeBpm}
             onCycleLoop={handleCycleLoop}
-            onTogglePlayAlong={() =>
-              setMixer((m) => ({ ...m, sax: { ...m.sax, muted: !m.sax.muted } }))
-            }
-            onToggleTuner={() => setShowTuner((v) => !v)}
+            onToggleTuner={handleToggleTuner}
             onToggleMixer={() => setShowMixer((v) => !v)}
           />
         </div>

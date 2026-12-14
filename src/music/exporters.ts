@@ -1,5 +1,6 @@
 import { buildRootlessRhodesVoicing, buildWalkingBassBar } from '../audio/voiceLeading';
 import type { DrillBar } from './drills';
+import { spellInterval } from './theory';
 import { INSTRUMENTS, type InstrumentId } from './transposition';
 
 export interface MidiExportOptions {
@@ -269,8 +270,9 @@ export function buildMusicXml(bars: DrillBar[], options: MusicXmlExportOptions):
       </direction>\n`
           : '';
 
-      const rootStep = bar.notes[0]?.xml.step ?? 'C';
-      const rootAlter = bar.notes[0]?.xml.alter ?? 0;
+      const rootXml = spellInterval(bar.root, 0, 0).xml;
+      const rootStep = rootXml.step;
+      const rootAlter = rootXml.alter;
       const harmonyXml = `      <harmony>
         <root>
           <root-step>${rootStep}</root-step>${

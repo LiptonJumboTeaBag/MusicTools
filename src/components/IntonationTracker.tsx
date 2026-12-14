@@ -1,5 +1,5 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { startMicSession, type MicSession } from '../audio/micInput';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import type { MicSession } from '../audio/micInput';
 import type { DrillBar, DrillNote } from '../music/drills';
 import { spellMidi } from '../music/theory';
 import { concertToWrittenMidi, INSTRUMENTS, type InstrumentId } from '../music/transposition';
@@ -36,7 +36,11 @@ interface IntonationTrackerProps {
   tuning: TuningConfig;
   isPlaying: boolean;
   waitMode: boolean;
-  autoStartMic?: boolean;
+  micSession: MicSession | null;
+  micStarting: boolean;
+  micError: string | null;
+  onRetryMic: () => void;
+  onStopMic: () => void;
   onChangeTuning: (next: TuningConfig) => void;
   onToggleWaitMode: () => void;
   onHearTarget: (concertMidi: number, detuneCents: number) => void;
@@ -61,24 +65,25 @@ export function IntonationTracker({
   tuning,
   isPlaying,
   waitMode,
+  micSession,
+  micStarting,
+  micError,
+  onRetryMic,
+  onStopMic,
   onChangeTuning,
   onToggleWaitMode,
   onHearTarget,
   onNoteInTuneHold,
   onSelectTargetNote,
 }: IntonationTrackerProps) {
-  const [micActive, setMicActive] = useState(false);
-  const [micLabel, setMicLabel] = useState<string>('');
   const [demoActive, setDemoActive] = useState(false);
   const [lockToTarget, setLockToTarget] = useState(false);
-  const [micError, setMicError] = useState<string | null>(null);
   const [readout, setReadout] = useState<LiveReadout | null>(null);
   const [rmsPct, setRmsPct] = useState(0);
 
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const samplesRef = useRef<PitchSample[]>([]);
   const rafRef = useRef<number | null>(null);
-  const micRef = useRef<MicSession | null>(null);
   const holdStartRef = useRef<number | null>(null);
   const lastTriggeredNoteRef = useRef<number | null>(null);
   const activePureOffsetRef = useRef<number>(0);
@@ -89,8 +94,8 @@ export function IntonationTracker({
     [targetNote.concertMidi, targetNote.semitoneFromRoot, tuning],
   );
 
-  // Lock to target automatically during Playback or Wait Mode; Auto-track nearest note when idle
   const effectiveLock = lockToTarget || isPlaying || waitMode;
+  const micActive = micSession !== null && !demoActive;
 
   const latestRef = useRef({
     activeBar,
@@ -101,7 +106,7 @@ export function IntonationTracker({
     waitMode,
     effectiveLock,
     demoActive,
-    micActive,
+    micSession,
     onNoteInTuneHold,
   });
 
@@ -115,7 +120,7 @@ export function IntonationTracker({
       waitMode,
       effectiveLock,
       demoActive,
-      micActive,
+      micSession,
       onNoteInTuneHold,
     };
   }, [
@@ -127,7 +132,7 @@ export function IntonationTracker({
     waitMode,
     effectiveLock,
     demoActive,
-    micActive,
+    micSession,
     onNoteInTuneHold,
   ]);
 
@@ -135,44 +140,6 @@ export function IntonationTracker({
     holdStartRef.current = null;
     lastTriggeredNoteRef.current = null;
   }, [targetNote.globalIndex]);
-
-  const stopMic = useCallback(() => {
-    if (micRef.current) {
-      micRef.current.stop();
-      micRef.current = null;
-    }
-    setMicActive(false);
-    setMicLabel('');
-    setRmsPct(0);
-  }, []);
-
-  const startMic = useCallback(async () => {
-    setMicError(null);
-    setDemoActive(false);
-    try {
-      const session = await startMicSession();
-      micRef.current = session;
-      setMicLabel(session.deviceLabel);
-      setMicActive(true);
-    } catch (err) {
-      const msg =
-        err instanceof DOMException && err.name === 'NotAllowedError'
-          ? 'Mic permission blocked in browser settings.'
-          : 'Mic unavailable — try Demo or check browser mic permissions.';
-      setMicError(msg);
-      setMicActive(false);
-    }
-  }, []);
-
-  useEffect(() => {
-    return () => {
-      if (micRef.current) {
-        micRef.current.stop();
-        micRef.current = null;
-      }
-      if (rafRef.current !== null) cancelAnimationFrame(rafRef.current);
-    };
-  }, []);
 
   useEffect(() => {
     let lastUiUpdate = 0;
@@ -324,26 +291,24 @@ export function IntonationTracker({
       let detectedHz: number | null = null;
       let rms = 0;
 
-      if (state.micActive && micRef.current) {
-        const polled = micRef.current.poll();
-        rms = polled.rms;
-        if (polled.pitch) {
-          detectedHz = polled.pitch.frequencyHz;
-        }
-      } else if (state.demoActive) {
+      if (state.demoActive) {
         const tSec = nowMs / 1000;
         const vibrato = Math.sin(tSec * 2 * Math.PI * 5.0) * 3.6;
         const drift = Math.sin(tSec * 0.65) * 6.0;
         detectedHz = state.targetInfo.targetHz * Math.pow(2, (vibrato + drift) / 1200);
         rms = 0.08 + Math.abs(Math.sin(tSec * 2)) * 0.04;
+      } else if (state.micSession) {
+        const polled = state.micSession.poll();
+        rms = polled.rms;
+        if (polled.pitch) {
+          detectedHz = polled.pitch.frequencyHz;
+        }
       }
 
       if (detectedHz !== null) {
         const nearestConcertMidi = Math.round(69 + 12 * Math.log2(detectedHz / state.tuning.a4Hz));
         const nearestWrittenMidi = concertToWrittenMidi(nearestConcertMidi, state.instrumentId);
 
-        // In Auto mode (when idle), measure against the nearest played note's pure interval
-        // relative to the active bar root so ANY played note tracks smoothly in the graph center.
         let refInfo = state.targetInfo;
         if (!state.effectiveLock) {
           const semiAboveBarRoot =
@@ -360,7 +325,6 @@ export function IntonationTracker({
 
         samplesRef.current.push({ timeMs: nowMs, centsVsTarget });
 
-        // Wait mode sustain check (always checked against the exact score target note)
         if (state.waitMode) {
           const targetCents = centsBetween(detectedHz, state.targetInfo.targetHz);
           if (Math.abs(targetCents) <= state.tuning.toleranceCents) {
@@ -457,27 +421,42 @@ export function IntonationTracker({
 
   return (
     <div className="dock-drawer" id="intonation-tracker" aria-label="Intonation pitch graph">
-      {micError && (
+      {micError && !demoActive && (
         <div className="dock-notice is-error" role="alert">
           {micError}
         </div>
       )}
 
       <div className="tuner-strip">
-        {/* Left: Mic + Live Level Meter + Compact Readout */}
+        {/* Left: Instant Mic Status + Live Level Meter + Compact Readout */}
         <div className="tuner-left">
           <div className="tuner-mic-row">
-            <button
-              type="button"
-              id="mic-toggle-btn"
-              className="toggle-chip is-green"
-              aria-pressed={micActive}
-              title={micLabel ? `Active: ${micLabel}` : 'Start live microphone pitch tracking'}
-              onClick={() => (micActive ? stopMic() : void startMic())}
-            >
-              <span className="dot" />
-              {micActive ? 'Mic On' : 'Start Mic'}
-            </button>
+            {micActive ? (
+              <span
+                className="toggle-chip is-green"
+                aria-pressed="true"
+                title={`Listening: ${micSession.deviceLabel}`}
+                style={{ cursor: 'default' }}
+              >
+                <span className="dot" />
+                Live
+              </span>
+            ) : (
+              <button
+                type="button"
+                id="mic-retry-btn"
+                className="toggle-chip is-green"
+                aria-pressed={false}
+                disabled={micStarting}
+                onClick={() => {
+                  setDemoActive(false);
+                  onRetryMic();
+                }}
+              >
+                <span className="dot" />
+                {micStarting ? 'Starting…' : 'Retry Mic'}
+              </button>
+            )}
 
             <button
               type="button"
@@ -486,8 +465,10 @@ export function IntonationTracker({
               aria-pressed={demoActive}
               title="Simulate horn pitch"
               onClick={() => {
-                if (!demoActive && micActive) stopMic();
-                setDemoActive((v) => !v);
+                const next = !demoActive;
+                setDemoActive(next);
+                if (next && micSession) onStopMic();
+                if (!next && !micSession) onRetryMic();
               }}
             >
               Demo
@@ -504,7 +485,6 @@ export function IntonationTracker({
             </button>
           </div>
 
-          {/* Live Mic Input Level Meter */}
           <div className="level-meter" title="Live microphone input level">
             <div className="level-meter-fill" style={{ width: `${rmsPct}%` }} />
           </div>
