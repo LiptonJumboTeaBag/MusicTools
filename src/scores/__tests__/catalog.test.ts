@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { ONE_MORE_TIME_SCORE, SCORES_CATALOG } from '../catalog';
+import { matchesVoiceFocus } from '../practiceHelpers';
 
 describe('SCORES_CATALOG', () => {
   it('contains One More Time, One More Chance with all 85 measures summing to 4/4', () => {
@@ -123,5 +124,99 @@ describe('SCORES_CATALOG', () => {
     }
 
     expect([...stagesSeen].sort((a, b) => a - b)).toEqual([1, 2, 3, 4, 5]);
+  });
+
+  it('annotates Stage 1 and Stage 3 drills with RH fingerings matching plucked string counts', () => {
+    const drills = ONE_MORE_TIME_SCORE.drills ?? [];
+    const rhStages = drills.filter((d) => d.stage === 1 || d.stage === 3);
+    expect(rhStages.length).toBe(5);
+
+    for (const drill of rhStages) {
+      for (const m of drill.customMeasures ?? []) {
+        for (const ev of m.events) {
+          expect(ev.rh, `rh on ${drill.id} m${m.num} slot ${ev.slot}`).toBeTruthy();
+          expect(ev.rh!.split('+').length, `finger count on ${drill.id} m${m.num} slot ${ev.slot}`).toBe(
+            ev.notes.length,
+          );
+        }
+      }
+    }
+  });
+
+  it('marks escape-beat open shifts on drill and song measures', () => {
+    const drills = ONE_MORE_TIME_SCORE.drills ?? [];
+    const lhEscape = drills.find((d) => d.id === 'drill-lh-escape');
+    expect(lhEscape?.customMeasures).toBeDefined();
+    for (const m of lhEscape!.customMeasures!) {
+      const escapeEvents = m.events.filter((ev) => ev.escape);
+      expect(escapeEvents.map((ev) => ev.slot)).toEqual([3, 7]);
+      for (const ev of escapeEvents) {
+        expect(ev.notes).toHaveLength(1);
+        expect(ev.notes[0]?.string).toBe(5);
+        expect(ev.notes[0]?.fret).toBe(0);
+      }
+    }
+
+    const vlBm = drills.find((d) => d.id === 'drill-vl-bm');
+    const vlM2Escape = vlBm?.customMeasures?.[1]?.events.filter((ev) => ev.escape) ?? [];
+    expect(vlM2Escape.map((ev) => ev.slot)).toEqual([3]);
+    expect(vlM2Escape[0]?.notes[0]?.string).toBe(5);
+    expect(vlM2Escape[0]?.notes[0]?.fret).toBe(0);
+
+    const expectedSongEscapes: Array<[number, number]> = [
+      [9, 5],
+      [11, 5],
+      [17, 5],
+      [19, 5],
+      [23, 5],
+      [27, 5],
+      [36, 5],
+      [38, 5],
+      [42, 5],
+      [46, 5],
+      [51, 4],
+      [57, 5],
+      [61, 5],
+      [65, 5],
+      [69, 5],
+      [73, 5],
+      [77, 5],
+    ];
+    for (const [mNum, expectedString] of expectedSongEscapes) {
+      const m = ONE_MORE_TIME_SCORE.measures.get(mNum);
+      const esc = m?.events.find((ev) => ev.slot === 3);
+      expect(esc?.escape, `escape on song m${mNum}`).toBe(true);
+      expect(esc?.notes[0]?.string).toBe(expectedString);
+      expect(esc?.notes[0]?.fret).toBe(0);
+    }
+  });
+
+  it('resolves all Stage 2–3 chordShapes and validates fretted anchorStrings', () => {
+    const drills = ONE_MORE_TIME_SCORE.drills ?? [];
+    const shapeDrills = drills.filter((d) => d.stage === 2 || d.stage === 3);
+    expect(shapeDrills.length).toBe(5);
+
+    for (const drill of shapeDrills) {
+      expect(drill.chordShapes?.length ?? 0, `chordShapes on ${drill.id}`).toBeGreaterThan(0);
+      for (const shape of drill.chordShapes ?? []) {
+        const voicing = ONE_MORE_TIME_SCORE.resolveChordVoicing(
+          shape.label,
+          shape.measureRef ?? drill.measures[0],
+        );
+        expect(voicing, `voicing for ${shape.label} in ${drill.id}`).not.toBeNull();
+        for (const strNum of shape.anchorStrings ?? []) {
+          expect(strNum).toBeGreaterThanOrEqual(1);
+          expect(strNum).toBeLessThanOrEqual(6);
+          const fret = voicing!.frets[6 - strNum];
+          expect(fret, `anchor string ${strNum} on ${shape.label} in ${drill.id}`).toBeGreaterThan(0);
+        }
+      }
+    }
+  });
+
+  it('filters bass and treble strings accurately via matchesVoiceFocus', () => {
+    expect([1, 2, 3, 4, 5, 6].filter((s) => matchesVoiceFocus(s, 'all'))).toEqual([1, 2, 3, 4, 5, 6]);
+    expect([1, 2, 3, 4, 5, 6].filter((s) => matchesVoiceFocus(s, 'bass'))).toEqual([4, 5, 6]);
+    expect([1, 2, 3, 4, 5, 6].filter((s) => matchesVoiceFocus(s, 'treble'))).toEqual([1, 2, 3]);
   });
 });

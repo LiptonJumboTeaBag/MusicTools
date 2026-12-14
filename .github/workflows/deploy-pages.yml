@@ -9,6 +9,7 @@ on:
     branches:
       - main
       - setup/environment
+      - 'feat/**'
   workflow_dispatch:
 
 permissions:
@@ -87,7 +88,7 @@ jobs:
           - **Unit Tests & Lint**: Passed
           - **Production Build**: Passed
           - **Browser Smoke Check (Drills & Scores)**: Passed (0 console/HTTP errors)
-          - **Screenshots**: Download **\`pr-${PR_NUMBER}-screenshots\`** from the [workflow run artifacts](${RUN_URL}#artifacts) (\`preview-drills.png\`, \`preview-scores.png\`, \`preview-scores-drills.png\`)
+          - **Screenshots**: Download **\`pr-${PR_NUMBER}-screenshots\`** from the [workflow run artifacts](${RUN_URL}#artifacts) (\`preview-drills.png\`, \`preview-scores.png\`, \`preview-scores-drills.png\`, \`preview-scores-drills-lh.png\`)
 
           _Production \`github-pages\` remains locked to the default branch and deploys automatically upon merge._
           EOF

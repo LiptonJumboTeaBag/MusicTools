@@ -8,6 +8,7 @@ import {
   type GuitarSoundConfig,
 } from '../audio/guitarSynth';
 import { SCORES_CATALOG } from '../scores/catalog';
+import { matchesVoiceFocus } from '../scores/practiceHelpers';
 import type {
   ChordVoicing,
   DrillStage,
@@ -15,6 +16,7 @@ import type {
   ScoreDrill,
   ScoreSection,
   TabMeasure,
+  VoiceFocus,
 } from '../scores/types';
 import { ChordDiagramSvg, ChordPopover, type HoveredChordState } from './ChordDiagram';
 import { GuitarSoundPanel } from './GuitarSoundPanel';
@@ -138,6 +140,7 @@ export function ScoresPage() {
   const [speedRamp, setSpeedRamp] = useState<boolean>(false);
   const [countIn, setCountIn] = useState<boolean>(false);
   const [metronome, setMetronome] = useState<boolean>(false);
+  const [voiceFocus, setVoiceFocus] = useState<VoiceFocus>('all');
 
   // Live visual playhead state
   const [activeSectionId, setActiveSectionId] = useState<string>(sections[0]?.id ?? 'intro');
@@ -159,6 +162,7 @@ export function ScoresPage() {
   const loopRef = useRef(loopSection);
   const speedRampRef = useRef(speedRamp);
   const metroRef = useRef(metronome);
+  const voiceFocusRef = useRef(voiceFocus);
   const seqRef = useRef(playSequence);
   const sectionsRef = useRef(sections);
   const scoreRef = useRef(score);
@@ -175,6 +179,9 @@ export function ScoresPage() {
   useEffect(() => {
     metroRef.current = metronome;
   }, [metronome]);
+  useEffect(() => {
+    voiceFocusRef.current = voiceFocus;
+  }, [voiceFocus]);
   useEffect(() => {
     seqRef.current = playSequence;
   }, [playSequence]);
@@ -297,7 +304,9 @@ export function ScoresPage() {
             const ev = measure.events.find((e) => e.slot === slot);
             if (ev) {
               const durSec = Math.max(0.55, ev.slots * eighthSec * 1.45);
-              const ordered = [...ev.notes].sort((a, b) => b.string - a.string);
+              const ordered = ev.notes
+                .filter((n) => matchesVoiceFocus(n.string, voiceFocusRef.current))
+                .sort((a, b) => b.string - a.string);
               ordered.forEach((n, i) => {
                 const vel = n.string >= 5 ? 0.38 : 0.3;
                 synth.pluck(n.midi, t + i * 0.008, durSec, vel);
@@ -703,6 +712,20 @@ export function ScoresPage() {
               <span className="dot" />
               Metronome
             </button>
+
+            <div className="segmented" role="group" aria-label="Voice focus">
+              {(['all', 'bass', 'treble'] as const).map((focus) => (
+                <button
+                  key={focus}
+                  id={`voice-focus-${focus}`}
+                  type="button"
+                  aria-pressed={voiceFocus === focus}
+                  onClick={() => setVoiceFocus(focus)}
+                >
+                  {focus === 'all' ? 'All' : focus === 'bass' ? 'Bass' : 'Treble'}
+                </button>
+              ))}
+            </div>
           </div>
 
           <div className="section-jump-strip">
@@ -892,6 +915,49 @@ export function ScoresPage() {
               </div>
 
               <div className="tab-section-body">
+                {drill?.chordShapes && drill.chordShapes.length > 0 && (
+                  <div
+                    className="drill-chord-strip"
+                    role="group"
+                    aria-label={`${drill.title} chord shapes`}
+                  >
+                    {drill.chordShapes.map((shape, sIdx) => {
+                      const voicing = score.resolveChordVoicing(
+                        shape.label,
+                        shape.measureRef ?? drill.measures[0],
+                      );
+                      if (!voicing) return null;
+                      const isActiveChord =
+                        isPlaying &&
+                        activeSectionId === drill.id &&
+                        countInBeat === null &&
+                        statusChord === shape.label;
+                      return (
+                        <div key={`${shape.label}-${sIdx}`} className="drill-chord-step">
+                          {sIdx > 0 && (
+                            <span className="drill-chord-arrow" aria-hidden="true">
+                              →
+                            </span>
+                          )}
+                          <button
+                            type="button"
+                            className={`drill-chord-mini${isActiveChord ? ' is-playing' : ''}`}
+                            onClick={() => handleChordStrum(voicing)}
+                            aria-label={`Strum ${shape.label}`}
+                          >
+                            <span className="drill-chord-mini-name">{shape.label}</span>
+                            <ChordDiagramSvg
+                              voicing={voicing}
+                              maxWidth={74}
+                              anchorStrings={shape.anchorStrings}
+                            />
+                          </button>
+                        </div>
+                      );
+                    })}
+                  </div>
+                )}
+
                 {pairs.map((pair, idx) => (
                   <TabStaff
                     key={`${sec.id}-row-${idx}`}
@@ -900,6 +966,7 @@ export function ScoresPage() {
                     activeMeasureKey={activeMeasureKey}
                     activeSlot={activeSlot}
                     highlightedChord={highlightedChord}
+                    voiceFocus={voiceFocus}
                     resolveVoicing={score.resolveChordVoicing}
                     onMeasureClick={handleMeasureClick}
                     onChordHover={setHoveredChord}

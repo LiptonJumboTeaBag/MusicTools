@@ -5,9 +5,14 @@ import type { ChordVoicing } from '../scores/types';
 interface ChordDiagramSvgProps {
   voicing: ChordVoicing;
   maxWidth?: number;
+  anchorStrings?: number[];
 }
 
-export function ChordDiagramSvg({ voicing, maxWidth = 104 }: ChordDiagramSvgProps) {
+export function ChordDiagramSvg({
+  voicing,
+  maxWidth = 104,
+  anchorStrings,
+}: ChordDiagramSvgProps) {
   const width = 104;
   const height = 94;
   const left = 22;
@@ -139,7 +144,23 @@ export function ChordDiagramSvg({ voicing, maxWidth = 104 }: ChordDiagramSvgProp
         }
         const rel = fret - base + 1;
         const y = top + (rel - 0.5) * fretSpacing;
-        return <circle key={`n-${s}`} cx={x} cy={y} r={4.6} fill="var(--accent)" />;
+        const stringNum = 6 - s;
+        const isAnchor = Boolean(anchorStrings?.includes(stringNum));
+        return (
+          <g key={`n-${s}`}>
+            {isAnchor && (
+              <circle
+                cx={x}
+                cy={y}
+                r={6.1}
+                fill="none"
+                stroke="var(--tune-good)"
+                strokeWidth={1.5}
+              />
+            )}
+            <circle cx={x} cy={y} r={4.4} fill="var(--accent)" />
+          </g>
+        );
       })}
     </svg>
   );
