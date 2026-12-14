@@ -82,4 +82,30 @@ describe('drill generator', () => {
     expect(abc).toContain('"Am"A c d e |]');
     expect(abc).toContain('w: 1 ♭3 4 5');
   });
+
+  it('generates 2-1-3-5 and 3-5-2-1 permutations accurately in minor and major keys', () => {
+    const min2135 = generateDrillBars({
+      patternId: 'minor-2135',
+      direction: 'up',
+      keyOrder: 'chromatic-up',
+      instrumentId: 'concert',
+    });
+    // Bar 2 is Cm7: 2=D, 1=C, ♭3=E♭, 5=G
+    expect(min2135[2].writtenChordLabel).toBe('Cm7');
+    expect(min2135[2].notesSummary).toBe('D C E♭ G');
+    expect(min2135[2].notes.map((n) => n.degreeLabel)).toEqual(['2', '1', '♭3', '5']);
+    expect(min2135[2].notes.map((n) => n.writtenMidi)).toEqual([62, 60, 63, 67]);
+
+    const maj3521 = generateDrillBars({
+      patternId: 'major-3521',
+      direction: 'up',
+      keyOrder: 'chromatic-up',
+      instrumentId: 'concert',
+    });
+    // Bar 2 is Cmaj7: 3=E, 5=G, 2=D, 1=C
+    expect(maj3521[2].writtenChordLabel).toBe('Cmaj7');
+    expect(maj3521[2].notesSummary).toBe('E G D C');
+    expect(maj3521[2].notes.map((n) => n.degreeLabel)).toEqual(['3', '5', '2', '1']);
+    expect(maj3521[2].notes.map((n) => n.writtenMidi)).toEqual([64, 67, 62, 60]);
+  });
 });
