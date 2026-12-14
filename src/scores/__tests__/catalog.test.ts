@@ -66,4 +66,26 @@ describe('SCORES_CATALOG', () => {
 
     expect(compactUnique).toEqual(allUnique);
   });
+
+  it('defines progressive drills with valid measures, unique IDs, and startBpm <= targetBpm', () => {
+    const drills = ONE_MORE_TIME_SCORE.drills ?? [];
+    expect(drills.length).toBeGreaterThanOrEqual(6);
+
+    const ids = new Set<string>();
+    for (const drill of drills) {
+      expect(ids.has(drill.id), `duplicate drill id ${drill.id}`).toBe(false);
+      ids.add(drill.id);
+      expect(drill.measures.length).toBeGreaterThanOrEqual(2);
+      expect(drill.startBpm).toBeGreaterThanOrEqual(36);
+      expect(drill.startBpm).toBeLessThanOrEqual(drill.targetBpm);
+      expect(drill.targetBpm).toBeLessThanOrEqual(110);
+      expect(drill.focus.length).toBeGreaterThan(0);
+
+      for (const num of drill.measures) {
+        const m = ONE_MORE_TIME_SCORE.measures.get(num);
+        expect(m, `measure ${num} in drill ${drill.id}`).toBeDefined();
+        expect(m?.events.length ?? 0, `non-empty measure ${num}`).toBeGreaterThan(0);
+      }
+    }
+  });
 });

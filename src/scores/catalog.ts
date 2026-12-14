@@ -4,6 +4,7 @@ import type {
   ChordVoicing,
   GuitarScore,
   NoteDuration,
+  ScoreDrill,
   ScoreSection,
   TabChordMark,
   TabEvent,
@@ -334,6 +335,86 @@ const FULL_SECTIONS: ScoreSection[] = [
   { id: 'outro', title: 'Outro', badge: 'm83–85', measures: [83, 84, 85] },
 ];
 
+/**
+ * Progressive drills ordered from core pedal grooves and barre bottlenecks
+ * to the two hardest section-transition seams so the player can stitch the
+ * entire song together smoothly at 60 BPM.
+ */
+const ONE_MORE_TIME_DRILLS: ScoreDrill[] = [
+  {
+    id: 'drill-intro-pedal',
+    title: 'High Pedal Cliché',
+    badge: 'm2–3',
+    focus: 'Frets 5–9 · Open A Pedal',
+    startBpm: 44,
+    targetBpm: 60,
+    measures: [2, 3],
+  },
+  {
+    id: 'drill-verse-bass',
+    title: 'Verse Bass Shift',
+    badge: 'm4–5',
+    focus: 'A→D Pedal · Stretch to 9',
+    startBpm: 46,
+    targetBpm: 60,
+    measures: [4, 5],
+  },
+  {
+    id: 'drill-barre-cascade',
+    title: 'Barre Cascade',
+    badge: 'm8–9',
+    focus: 'C#m · F#m · Bm · F',
+    startBpm: 40,
+    targetBpm: 60,
+    measures: [8, 9],
+  },
+  {
+    id: 'drill-chorus-walkdown',
+    title: 'Chorus Walkdown',
+    badge: 'm20–21',
+    focus: 'A · Amaj7 · G · F#',
+    startBpm: 46,
+    targetBpm: 60,
+    measures: [20, 21],
+  },
+  {
+    id: 'drill-bm-cliche',
+    title: 'Bm Line Cliché',
+    badge: 'm22–23',
+    focus: 'Bm · Bm(maj7) · Bm7 · E',
+    startBpm: 46,
+    targetBpm: 60,
+    measures: [22, 23],
+  },
+  {
+    id: 'drill-bridge-changes',
+    title: 'Bridge Quick Changes',
+    badge: 'm50–53',
+    focus: 'Am · G · F#m7b5 · Esus4',
+    startBpm: 44,
+    targetBpm: 60,
+    measures: [50, 51, 52, 53],
+  },
+  {
+    id: 'drill-seam-chorus',
+    title: 'Seam · Verse → Chorus',
+    badge: 'm18–21',
+    focus: '1st-Fret F Hold → Open A',
+    startBpm: 44,
+    targetBpm: 60,
+    measures: [18, 19, 20, 21],
+  },
+  {
+    id: 'drill-seam-leap',
+    title: 'Seam · Vamp → High Verse',
+    badge: 'm29–32',
+    focus: '3rd-Fret G → 5th-Fret Aadd9',
+    startBpm: 44,
+    targetBpm: 60,
+    measures: [29, 30, 31, 32],
+  },
+];
+
 export const ONE_MORE_TIME_SCORE: GuitarScore = {
   id: 'one-more-time-one-more-chance',
   title: 'One More Time, One More Chance',
@@ -354,6 +435,7 @@ export const ONE_MORE_TIME_SCORE: GuitarScore = {
   },
   compactSections: COMPACT_SECTIONS,
   fullSections: FULL_SECTIONS,
+  drills: ONE_MORE_TIME_DRILLS,
 };
 
 export const SCORES_CATALOG: GuitarScore[] = [ONE_MORE_TIME_SCORE];

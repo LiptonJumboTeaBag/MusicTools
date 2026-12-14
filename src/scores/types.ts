@@ -46,6 +46,15 @@ export interface ScoreSection {
   repeats?: number;
 }
 
+export interface ScoreDrill extends ScoreSection {
+  /** Concise focus tags (e.g., "C#m · F#m · Bm · F") */
+  focus: string;
+  /** Recommended starting practice tempo in BPM */
+  startBpm: number;
+  /** Target song tempo in BPM */
+  targetBpm: number;
+}
+
 export interface GuitarScore {
   id: string;
   title: string;
@@ -61,4 +70,5 @@ export interface GuitarScore {
   resolveChordVoicing: (label: string, measureNum: number) => ChordVoicing | null;
   compactSections: ScoreSection[];
   fullSections: ScoreSection[];
+  drills?: ScoreDrill[];
 }
