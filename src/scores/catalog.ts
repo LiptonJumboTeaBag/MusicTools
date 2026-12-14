@@ -252,15 +252,15 @@ function parseMeasure(raw: RawMeasureTuple): TabMeasure {
 const COMPACT_SECTIONS: ScoreSection[] = [
   { id: 'intro', title: 'Intro', badge: 'm2–3 ×2', measures: [2, 3], repeats: 2 },
   {
-    id: 'verse-pedal',
-    title: 'Verse · Pedal',
+    id: 'verse-1',
+    title: 'Verse 1',
     badge: 'm4–5 ×2',
     measures: [4, 5],
     repeats: 2,
   },
   {
-    id: 'verse-barre',
-    title: 'Verse · Barre',
+    id: 'verse-2',
+    title: 'Verse 2',
     badge: 'm16–19',
     measures: [16, 17, 18, 19],
   },
