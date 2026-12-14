@@ -79,11 +79,20 @@ async function main() {
       await page.waitForTimeout(220);
       await page.screenshot({ path: join(OUT_DIR, 'preview-scores.png') });
 
-      // 3. Scores Drills view
+      // 3. Scores Drills view (Stage 1: RH Autopilot)
       await page.click('#score-drills-toggle');
       await page.waitForSelector('.drill-step-num', { timeout: 10000 });
       await page.waitForTimeout(220);
       await page.screenshot({ path: join(OUT_DIR, 'preview-scores-drills.png') });
+
+      // 4. Scores Drills Stage 2 (LH Shapes: inline anchor-finger chord strip + escape beats)
+      await page.click('#drill-stage-2');
+      await page.waitForSelector('.drill-chord-strip', { timeout: 10000 });
+      await page.waitForTimeout(220);
+      await page.screenshot({
+        path: join(OUT_DIR, 'preview-scores-drills-lh.png'),
+        fullPage: true,
+      });
     } finally {
       await browser.close();
     }

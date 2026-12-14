@@ -16,6 +16,10 @@ export interface TabEvent {
   dur: NoteDuration;
   slots: number;
   notes: TabNote[];
+  /** Right-hand finger pattern (e.g., 'p', 'i', 'p+m', 'p+i+m', 'm+a') */
+  rh?: string;
+  /** Open-string free-shift escape beat */
+  escape?: boolean;
 }
 
 export interface TabChordMark {
@@ -48,6 +52,14 @@ export interface ScoreSection {
 
 export type DrillStage = 1 | 2 | 3 | 4 | 5;
 
+export type VoiceFocus = 'all' | 'bass' | 'treble';
+
+export interface DrillChordShape {
+  label: string;
+  measureRef?: number;
+  anchorStrings?: number[];
+}
+
 export interface ScoreDrill extends ScoreSection {
   stage: DrillStage;
   stageLabel: string;
@@ -59,6 +71,8 @@ export interface ScoreDrill extends ScoreSection {
   targetBpm: number;
   /** Optional newly authored drill measures; if omitted, measures resolve from score.measures */
   customMeasures?: TabMeasure[];
+  /** Optional inline chord shape strip with anchor-finger highlights */
+  chordShapes?: DrillChordShape[];
 }
 
 export interface GuitarScore {
