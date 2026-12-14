@@ -1252,6 +1252,34 @@ h2 {
   padding-top: 5px;
 }
 
+/* Guitar Sound Config Sliders */
+.sound-sliders-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.sound-slider-card {
+  background: var(--paper);
+  border: 1px solid var(--rule);
+  border-radius: 6px;
+  padding: 7px 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.sound-slider-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+
+.sound-slider-card .slider {
+  width: 100%;
+}
+
 /* Responsive */
 @media (max-width: 760px) {
   .key-grid {
@@ -1260,7 +1288,8 @@ h2 {
   .tuner-strip {
     grid-template-columns: 1fr;
   }
-  .mixer-row {
+  .mixer-row,
+  .sound-sliders-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
   .dock-actions {

@@ -1,8 +1,16 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { NylonGuitarSynth } from '../audio/guitarSynth';
+import {
+  GUITAR_VOICES,
+  loadSavedGuitarSoundConfig,
+  NylonGuitarSynth,
+  saveGuitarSoundConfig,
+  type GuitarAudioStatus,
+  type GuitarSoundConfig,
+} from '../audio/guitarSynth';
 import { SCORES_CATALOG } from '../scores/catalog';
 import type { ChordVoicing, GuitarScore, TabMeasure } from '../scores/types';
 import { ChordDiagramSvg, ChordPopover, type HoveredChordState } from './ChordDiagram';
+import { GuitarSoundPanel } from './GuitarSoundPanel';
 import { TabStaff } from './TabStaff';
 
 type ViewMode = 'compact' | 'full';
@@ -25,6 +33,9 @@ export function ScoresPage() {
   const [scoreId, setScoreId] = useState<string>(SCORES_CATALOG[0].id);
   const [viewMode, setViewMode] = useState<ViewMode>('compact');
   const [showChordGrid, setShowChordGrid] = useState<boolean>(false);
+  const [showSoundPanel, setShowSoundPanel] = useState<boolean>(false);
+  const [soundConfig, setSoundConfig] = useState<GuitarSoundConfig>(loadSavedGuitarSoundConfig);
+  const [audioStatus, setAudioStatus] = useState<GuitarAudioStatus>({ loading: false, message: '' });
   const [highlightedChord, setHighlightedChord] = useState<string | null>(null);
   const [hoveredChord, setHoveredChord] = useState<HoveredChordState | null>(null);
 
@@ -65,6 +76,7 @@ export function ScoresPage() {
   const [countInBeat, setCountInBeat] = useState<number | null>(null);
 
   const synthRef = useRef<NylonGuitarSynth | null>(null);
+  const soundConfigRef = useRef<GuitarSoundConfig>(soundConfig);
   const timerRef = useRef<number | null>(null);
   const timeoutsRef = useRef<number[]>([]);
   const seqIdxRef = useRef<number>(0);
@@ -94,9 +106,16 @@ export function ScoresPage() {
   useEffect(() => {
     scoreRef.current = score;
   }, [score]);
+  useEffect(() => {
+    soundConfigRef.current = soundConfig;
+    saveGuitarSoundConfig(soundConfig);
+    synthRef.current?.updateConfig(soundConfig);
+  }, [soundConfig]);
 
   const getSynth = useCallback(() => {
-    if (!synthRef.current) synthRef.current = new NylonGuitarSynth();
+    if (!synthRef.current) {
+      synthRef.current = new NylonGuitarSynth(soundConfigRef.current, setAudioStatus);
+    }
     return synthRef.current;
   }, []);
 
@@ -109,12 +128,19 @@ export function ScoresPage() {
       window.clearTimeout(id);
     }
     timeoutsRef.current = [];
+    synthRef.current?.stopAll();
     setIsPlaying(false);
     setActiveSlot(null);
     setCountInBeat(null);
   }, []);
 
-  useEffect(() => stopPlayback, [stopPlayback]);
+  useEffect(() => {
+    return () => {
+      stopPlayback();
+      synthRef.current?.dispose();
+      synthRef.current = null;
+    };
+  }, [stopPlayback]);
 
   // Dismiss hover popover on scroll so it never drifts away from its chord
   useEffect(() => {
@@ -347,6 +373,20 @@ export function ScoresPage() {
 
           <button
             type="button"
+            id="guitar-sound-toggle"
+            className="toggle-chip"
+            aria-pressed={showSoundPanel}
+            onClick={() => setShowSoundPanel((v) => !v)}
+          >
+            <span className="dot" />
+            {GUITAR_VOICES[soundConfig.voice].label}
+            {soundConfig.capo !== 0
+              ? ` (${soundConfig.capo > 0 ? `+${soundConfig.capo}` : soundConfig.capo})`
+              : ''}
+          </button>
+
+          <button
+            type="button"
             className="toggle-chip"
             aria-pressed={showChordGrid}
             onClick={() => setShowChordGrid((v) => !v)}
@@ -490,6 +530,19 @@ export function ScoresPage() {
           </div>
         </div>
       </section>
+
+      {/* Collapsible Guitar Sound Config */}
+      {showSoundPanel && (
+        <GuitarSoundPanel
+          config={soundConfig}
+          audioStatus={audioStatus}
+          onChange={setSoundConfig}
+          onAudition={() => {
+            const firstChord = score.chords[0];
+            if (firstChord) handleChordStrum(firstChord);
+          }}
+        />
+      )}
 
       {/* Optional Chord Voicings Grid */}
       {showChordGrid && (
