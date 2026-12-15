@@ -7,6 +7,11 @@ import {
   type GuitarAudioStatus,
   type GuitarSoundConfig,
 } from '../audio/guitarSynth';
+import {
+  attachEngravingWheelZoom,
+  computeTabLayout,
+  ZOOM_DEFAULT,
+} from '../music/scoreZoom';
 import { SCORES_CATALOG } from '../scores/catalog';
 import { matchesVoiceFocus } from '../scores/practiceHelpers';
 import type {
@@ -23,6 +28,11 @@ import { GuitarSoundPanel } from './GuitarSoundPanel';
 import { TabStaff } from './TabStaff';
 
 type ViewMode = 'compact' | 'full' | 'drills';
+
+interface ScoresPageProps {
+  zoom?: number;
+  onZoomChange?: (zoom: number) => void;
+}
 
 interface PlaybackStep {
   sectionId: string;
@@ -83,7 +93,7 @@ function getChordAtSlot(measure: TabMeasure | undefined, slot: number): string {
   return current || '—';
 }
 
-export function ScoresPage() {
+export function ScoresPage({ zoom = ZOOM_DEFAULT, onZoomChange }: ScoresPageProps) {
   const [scoreId, setScoreId] = useState<string>(SCORES_CATALOG[0].id);
   const [viewMode, setViewMode] = useState<ViewMode>('compact');
   const [drillStage, setDrillStage] = useState<DrillStage | 'all'>(1);
@@ -94,6 +104,51 @@ export function ScoresPage() {
   const [highlightedChord, setHighlightedChord] = useState<string | null>(null);
   const [hoveredChord, setHoveredChord] = useState<HoveredChordState | null>(null);
   const [masteredDrills, setMasteredDrills] = useState<Record<string, boolean>>(loadMasteredDrills);
+  const tabSectionsRef = useRef<HTMLElement | null>(null);
+  const zoomRef = useRef(zoom);
+  const [containerWidth, setContainerWidth] = useState<number>(910);
+
+  useEffect(() => {
+    zoomRef.current = zoom;
+  }, [zoom]);
+
+  useEffect(() => {
+    const el = tabSectionsRef.current;
+    if (!el) return;
+
+    const updateWidth = () => {
+      const next = Math.round(el.clientWidth);
+      if (next > 0) setContainerWidth(next);
+    };
+
+    updateWidth();
+    if (typeof ResizeObserver === 'undefined') return;
+
+    const ro = new ResizeObserver((entries) => {
+      const next = Math.round(entries[0]?.contentRect.width ?? el.clientWidth);
+      if (next > 0) setContainerWidth(next);
+    });
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
+
+  useEffect(() => {
+    const el = tabSectionsRef.current;
+    if (!el || !onZoomChange) return;
+    return attachEngravingWheelZoom(
+      el,
+      () => zoomRef.current,
+      (next) => {
+        zoomRef.current = next;
+        onZoomChange(next);
+      },
+    );
+  }, [onZoomChange]);
+
+  const tabLayout = useMemo(
+    () => computeTabLayout(containerWidth, zoom),
+    [containerWidth, zoom],
+  );
 
   const score: GuitarScore = useMemo(
     () => SCORES_CATALOG.find((s) => s.id === scoreId) ?? SCORES_CATALOG[0],
@@ -843,6 +898,7 @@ export function ScoresPage() {
 
       {/* Engraved Tablature Sections / Drills */}
       <section
+        ref={tabSectionsRef}
         className="tab-sections"
         aria-label={viewMode === 'drills' ? 'Song mastery drills' : 'Guitar tablature'}
       >
@@ -850,13 +906,13 @@ export function ScoresPage() {
           const drill = isScoreDrill(sec) ? sec : null;
           const isMastered = drill ? Boolean(masteredDrills[`${score.id}:${drill.id}`]) : false;
 
-          const pairs: TabMeasure[][] = [];
-          for (let i = 0; i < sec.measures.length; i += 2) {
+          const rows: TabMeasure[][] = [];
+          for (let i = 0; i < sec.measures.length; i += tabLayout.barsPerRow) {
             const chunk = sec.measures
-              .slice(i, i + 2)
+              .slice(i, i + tabLayout.barsPerRow)
               .map((num) => getSectionMeasure(score, sec, num))
               .filter((m): m is TabMeasure => Boolean(m));
-            if (chunk.length > 0) pairs.push(chunk);
+            if (chunk.length > 0) rows.push(chunk);
           }
 
           return (
@@ -958,11 +1014,13 @@ export function ScoresPage() {
                   </div>
                 )}
 
-                {pairs.map((pair, idx) => (
+                {rows.map((rowMeasures, idx) => (
                   <TabStaff
                     key={`${sec.id}-row-${idx}`}
                     sectionId={sec.id}
-                    measures={pair}
+                    measures={rowMeasures}
+                    viewBoxWidth={tabLayout.viewBoxWidth}
+                    measureWidth={tabLayout.measureWidth}
                     activeMeasureKey={activeMeasureKey}
                     activeSlot={activeSlot}
                     highlightedChord={highlightedChord}

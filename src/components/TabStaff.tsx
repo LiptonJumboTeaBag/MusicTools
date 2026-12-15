@@ -9,6 +9,8 @@ interface TabStaffProps {
   activeSlot: number | null;
   highlightedChord: string | null;
   voiceFocus?: VoiceFocus;
+  viewBoxWidth?: number;
+  measureWidth?: number;
   resolveVoicing: (label: string, measureNum: number) => ChordVoicing | null;
   onMeasureClick: (sectionId: string, measureNum: number) => void;
   onChordHover: (state: HoveredChordState | null) => void;
@@ -24,6 +26,8 @@ export function TabStaff({
   activeSlot,
   highlightedChord,
   voiceFocus = 'all',
+  viewBoxWidth,
+  measureWidth,
   resolveVoicing,
   onMeasureClick,
   onChordHover,
@@ -31,9 +35,10 @@ export function TabStaff({
 }: TabStaffProps) {
   const hasRhLabels = measures.some((m) => m.events.some((ev) => Boolean(ev.rh)));
   const clefW = 32;
-  const measW = 416;
+  const measW = measureWidth ?? 416;
   const rightPad = 14;
-  const totalW = clefW + measures.length * measW + rightPad;
+  const contentW = clefW + measures.length * measW + rightPad;
+  const totalW = viewBoxWidth !== undefined ? Math.max(viewBoxWidth, contentW) : contentW;
   const totalH = hasRhLabels ? 204 : 190;
 
   const chordY = 25;
@@ -49,7 +54,6 @@ export function TabStaff({
     <svg
       viewBox={`0 0 ${totalW} ${totalH}`}
       className="tab-staff-svg"
-      style={{ minWidth: Math.min(totalW, 620) }}
     >
       {/* String lines + left tuning labels */}
       {STRING_LABELS.map((label, s) => {

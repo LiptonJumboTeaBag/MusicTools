@@ -838,6 +838,68 @@ input:focus-visible {
   letter-spacing: -0.01em;
 }
 
+.app-nav-controls {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.zoom-control {
+  display: inline-flex;
+  align-items: center;
+  background: var(--paper-elevated);
+  border: 1px solid var(--rule);
+  border-radius: 6px;
+  padding: 2px;
+  gap: 1px;
+}
+
+.zoom-btn,
+.zoom-readout {
+  appearance: none;
+  border: none;
+  background: transparent;
+  color: var(--ink);
+  font-family: var(--font-mono);
+  font-size: 0.76rem;
+  font-weight: 600;
+  line-height: 1.2;
+  padding: 3px 7px;
+  border-radius: 4px;
+  cursor: pointer;
+  transition: background-color 0.12s ease, color 0.12s ease, opacity 0.12s ease;
+}
+
+.zoom-readout {
+  min-width: 46px;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+  color: var(--muted);
+}
+
+.zoom-btn:hover:not(:disabled),
+.zoom-readout:hover {
+  background: var(--paper);
+  color: var(--ink);
+}
+
+.zoom-readout.is-modified {
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+
+.zoom-readout.is-modified:hover {
+  background: var(--accent-mid);
+  color: var(--accent);
+}
+
+.zoom-btn:disabled {
+  color: var(--muted);
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+
 /* Scores Page — Shared Header, Controls, Guitar Tab & Chord Diagrams */
 .sheet-header {
   display: flex;

@@ -14,7 +14,14 @@ import { MixerPanel } from './components/MixerPanel';
 import { ScoreSheet } from './components/ScoreSheet';
 import { ScoresPage } from './components/ScoresPage';
 import { TransportBar, type LoopMode } from './components/TransportBar';
+import { ZoomControl } from './components/ZoomControl';
 import { generateAbcNotation } from './music/abcGenerator';
+import {
+  clampZoom,
+  computeDrillsLayout,
+  loadSavedZoom,
+  saveZoom,
+} from './music/scoreZoom';
 import {
   DRILL_PATTERNS,
   generateDrillBars,
@@ -43,6 +50,7 @@ function readInitialPage(): AppPage {
 
 export default function App() {
   const [page, setPage] = useState<AppPage>(readInitialPage);
+  const [zoom, setZoom] = useState<number>(loadSavedZoom);
   // Core drill settings (inline in minimal 1-row top bar)
   const [patternId, setPatternId] = useState<string>('minor-1345');
   const [direction, setDirection] = useState<DrillDirection>('up');
@@ -115,6 +123,12 @@ export default function App() {
     isError: false,
   });
 
+  const handleZoomChange = useCallback((nextZoom: number) => {
+    const clamped = clampZoom(nextZoom);
+    setZoom(clamped);
+    saveZoom(clamped);
+  }, []);
+
   const pattern = getPatternById(patternId);
   const instrument = INSTRUMENTS[instrumentId];
   const effectiveLoopMode: LoopMode = speedBuilder.enabled ? 'all' : loopMode;
@@ -132,6 +146,7 @@ export default function App() {
   );
 
   const allNotes = useMemo(() => bars.flatMap((b) => b.notes), [bars]);
+  const drillsLayout = useMemo(() => computeDrillsLayout(920, zoom), [zoom]);
 
   const abc = useMemo(
     () =>
@@ -140,8 +155,9 @@ export default function App() {
         showChords,
         showDegrees,
         showNoteNames,
+        barsPerLine: drillsLayout.barsPerLine,
       }),
-    [bars, bpm, showChords, showDegrees, showNoteNames],
+    [bars, bpm, showChords, showDegrees, showNoteNames, drillsLayout.barsPerLine],
   );
 
   const engineRef = useRef<JazzAudioEngine | null>(null);
@@ -516,32 +532,35 @@ export default function App() {
       >
         <nav className="app-nav no-print" aria-label="Primary navigation">
           <span className="app-nav-brand">MusicTools</span>
-          <div className="segmented" role="tablist" aria-label="Workspace">
-            <button
-              type="button"
-              id="nav-drills-tab"
-              role="tab"
-              aria-selected={page === 'drills'}
-              aria-pressed={page === 'drills'}
-              onClick={() => handleSwitchPage('drills')}
-            >
-              Drills
-            </button>
-            <button
-              type="button"
-              id="nav-scores-tab"
-              role="tab"
-              aria-selected={page === 'scores'}
-              aria-pressed={page === 'scores'}
-              onClick={() => handleSwitchPage('scores')}
-            >
-              Scores
-            </button>
+          <div className="app-nav-controls">
+            <ZoomControl zoom={zoom} onChange={handleZoomChange} />
+            <div className="segmented" role="tablist" aria-label="Workspace">
+              <button
+                type="button"
+                id="nav-drills-tab"
+                role="tab"
+                aria-selected={page === 'drills'}
+                aria-pressed={page === 'drills'}
+                onClick={() => handleSwitchPage('drills')}
+              >
+                Drills
+              </button>
+              <button
+                type="button"
+                id="nav-scores-tab"
+                role="tab"
+                aria-selected={page === 'scores'}
+                aria-pressed={page === 'scores'}
+                onClick={() => handleSwitchPage('scores')}
+              >
+                Scores
+              </button>
+            </div>
           </div>
         </nav>
 
         {page === 'scores' ? (
-          <ScoresPage />
+          <ScoresPage zoom={zoom} onZoomChange={handleZoomChange} />
         ) : (
           <>
             {/* 1. Minimal Single-Row Header (Title IS the Pattern Picker) */}
@@ -750,6 +769,8 @@ export default function App() {
         {/* 2. HERO: Sheet Music Score Immediately Front & Center */}
         <ScoreSheet
           abc={abc}
+          zoom={zoom}
+          onZoomChange={handleZoomChange}
           activeNoteIndex={displayedNoteIndex}
           inTuneNoteIndices={waitMode ? inTuneNoteIndices : undefined}
           ariaLabel={`${pattern.name} notation in all 12 keys`}
