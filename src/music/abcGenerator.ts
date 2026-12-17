@@ -33,7 +33,14 @@ function durationToken(durationBeats: number, useQuarterBase: boolean): string {
  */
 export function generateAbcNotation(bars: DrillBar[], options: AbcRenderOptions): string {
   const allQuarters = bars.every((b) => b.notes.every((n) => n.durationBeats === 1));
-  const barsPerLine = options.barsPerLine ?? (allQuarters ? 4 : 3);
+  const barsPerLine =
+    typeof options.barsPerLine === 'number' &&
+    Number.isFinite(options.barsPerLine) &&
+    options.barsPerLine > 0
+      ? Math.floor(options.barsPerLine)
+      : allQuarters
+        ? 4
+        : 3;
   const unitLength = allQuarters ? '1/4' : '1/8';
 
   const lines: string[] = [
